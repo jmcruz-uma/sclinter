@@ -88,7 +88,7 @@ function structsTotalmenteInicializados(root: Parser.SyntaxNode): Set<string> {
  * y los parámetros tampoco entran (los rellena quien llama).
  *
  * `function_declarator` TAMBIÉN queda fuera, y esto no es evidente. Un
- * constructor con paréntesis (`std::string dominio(argv[3]);`) se parsea así,
+ * constructor con paréntesis (`std::string dominio(argv[3]);`) se analiza así,
  * no como `init_declarator`: tree-sitter no tiene tabla de símbolos, y en C++
  * `T(x);` es ambiguo si no se sabe si `T` es un tipo — `argv[3]` es una
  * declaración de parámetro perfectamente válida (parámetro sin nombre, de tipo

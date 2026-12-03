@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
 import { macrosDelFichero } from "./byteswapSobreValorSinTipo";
+import { nombresDeclarados } from "./scopeResolution";
 
 // Este fichero implementa DOS reglas del catálogo, hermanas pero de nivel
 // distinto (por eso tienen id propio cada una y no se mezclan en un solo
@@ -264,19 +265,55 @@ function dentroDeIfDeEndian(node: Parser.SyntaxNode): boolean {
   return false;
 }
 
+/** ¿Se declara `name` en algún punto de este fichero, como variable,
+ * parámetro, campo, enumerador o macro? */
+function nombreDeclaradoEnFichero(root: Parser.SyntaxNode, name: string): boolean {
+  if (macrosDelFichero(root).has(name)) return true;
+  let encontrado = false;
+  function walk(n: Parser.SyntaxNode) {
+    if (encontrado) return;
+    if (
+      (n.type === "declaration" ||
+        n.type === "parameter_declaration" ||
+        n.type === "field_declaration") &&
+      nombresDeclarados(n).includes(name)
+    ) {
+      encontrado = true;
+      return;
+    }
+    if (n.type === "enumerator" && n.childForFieldName("name")?.text === name) {
+      encontrado = true;
+      return;
+    }
+    for (const child of n.namedChildren) walk(child);
+  }
+  walk(root);
+  return encontrado;
+}
+
 /** ¿La condición de un if menciona "endian", directamente o a través de
  * una constante con nombre propio declarada en cualquier parte del
  * fichero (p.ej. `if (ISLITTLE)` donde `ISLITTLE` se declaró con un
- * inicializador que compara std::endian::native), o de una BANDERA `bool`
- * que se pone dentro de un if de endianness (ver `esBanderaDeEndianness`)? */
+ * inicializador que compara std::endian::native), de una macro del fichero
+ * cuyo cuerpo lo compara, o de una BANDERA `bool` que se pone dentro de un
+ * if de endianness (ver `esBanderaDeEndianness`)?
+ *
+ * Si el identificador no se declara en este fichero, su definición está en
+ * una cabecera incluida (`#include "defs.hpp"`), que la regla no ve. Como
+ * solo se llega aquí cuando el cuerpo del if convierte el propio campo, el
+ * fichero no aporta ninguna evidencia de error y se acepta la guarda. Si se
+ * declara aquí con otro significado, se sigue avisando. */
 function condicionMencionaEndian(condition: Parser.SyntaxNode): boolean {
   if (/endian/i.test(condition.text)) return true;
   const inner = condition.namedChildren[0] ?? condition;
   if (inner.type === "identifier") {
     const raiz = translationUnit(condition);
+    const cuerpoMacro = macrosDelFichero(raiz).get(inner.text);
     return (
       declaracionInicializadaConEndian(raiz, inner.text) ||
-      esBanderaDeEndianness(raiz, inner.text)
+      esBanderaDeEndianness(raiz, inner.text) ||
+      (cuerpoMacro !== undefined && /endian/i.test(cuerpoMacro)) ||
+      !nombreDeclaradoEnFichero(raiz, inner.text)
     );
   }
   return false;
@@ -512,6 +549,18 @@ function valorUsaMacroConvertidora(
   return encontrada;
 }
 
+/** EXCEPCIÓN: `sin_port = 0` pide a bind() un puerto efímero, elegido por
+ * el núcleo. Es un idioma con significado propio, y el 0 vale lo mismo en
+ * cualquier orden de bytes por definición, así que no falta ninguna
+ * conversión. Solo se acepta el literal 0: otros valores que por casualidad
+ * leen igual en los dos órdenes (0x0101) siguen avisando, porque ahí el
+ * concepto que se evalúa sí falta. */
+function esPuertoEfimero(value: Parser.SyntaxNode): boolean {
+  let v = value;
+  while (v.type === "parenthesized_expression" && v.namedChildren[0]) v = v.namedChildren[0];
+  return v.type === "number_literal" && v.text === "0";
+}
+
 const MENSAJE = "El valor asignado a sin_port no parece correcto.";
 
 /** Nivel 4 (normativa): el código funciona, pero la conversión queda
@@ -576,6 +625,7 @@ export function findSinPortNoHtonsIssues(
     if (!field || !value || !assign) continue;
     if (field.text !== "sin_port") continue;
     if (containsCallTo(value, ["htons", "byteswap"])) continue;
+    if (esPuertoEfimero(value)) continue;
     if (protegidoPorRamaDeEndianness(assign, "sin_port")) continue;
     if (protegidoPorIfPosteriorDeEndianness(assign, "sin_port")) continue;
     if (valorYaConvertidoEnVariableOrigen(value, assign)) continue;
@@ -596,6 +646,7 @@ export function findSinPortNoHtonsIssues(
     if (!field || !value || !pair) continue;
     if (field.text !== "sin_port") continue;
     if (containsCallTo(value, ["htons", "byteswap"])) continue;
+    if (esPuertoEfimero(value)) continue;
     if (protegidoPorRamaDeEndianness(pair, "sin_port")) continue;
     if (protegidoPorIfPosteriorDeEndianness(pair, "sin_port")) continue;
     if (valorYaConvertidoEnVariableOrigen(value, pair)) continue;

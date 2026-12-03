@@ -2,8 +2,9 @@
 #include <cstdint>
 #include <string>
 #include <netinet/in.h>
+#include "sample32_cabecera.hpp"
 
-// sample32 — sin-port-no-htons: tres patrones CORRECTOS que antes daban
+// sample32 — sin-port-no-htons: patrones CORRECTOS que antes daban
 // falso positivo (vistos en casos reales), más sus controles
 // hermanos que SÍ deben seguir avisando.
 
@@ -149,4 +150,52 @@ void bien_funcion_propia(struct sockaddr_in& dir, uint16_t puerto) {
 // convierte el orden de bytes. Debe seguir avisando.
 void bug_funcion_de_biblioteca(struct sockaddr_in& dir, const char* p) {
     dir.sin_port = std::stoi(p);
+}
+
+// --- Patrón E: la guarda de endianness se define fuera de este fichero ---
+
+// Correcto — ES_LITTLE_CABECERA viene de sample32_cabecera.hpp, que la regla
+// no ve. El if convierte el propio campo, así que no hay evidencia de error.
+// No debe avisar. (Los controles de un identificador declarado AQUÍ sin
+// relación con el endianness son los del patrón D, que siguen avisando.)
+void bien_guarda_en_cabecera(struct sockaddr_in& dir, uint16_t puerto) {
+    dir.sin_port = puerto;
+    if (ES_LITTLE_CABECERA) dir.sin_port = std::byteswap(dir.sin_port);
+}
+
+#define ES_LITTLE_MACRO (std::endian::native == std::endian::little)
+
+// Correcto — la guarda es una macro del fichero cuyo cuerpo compara el
+// endianness. No debe avisar.
+void bien_guarda_en_macro(struct sockaddr_in& dir, uint16_t puerto) {
+    dir.sin_port = puerto;
+    if (ES_LITTLE_MACRO) dir.sin_port = std::byteswap(dir.sin_port);
+}
+
+#define CONDICION_CUALQUIERA (sizeof(int) == 4)
+
+// Control: macro del fichero que no tiene nada que ver con el endianness.
+// Debe avisar.
+void bug_guarda_macro_no_endian(struct sockaddr_in& dir, uint16_t puerto) {
+    dir.sin_port = puerto;
+    if (CONDICION_CUALQUIERA) dir.sin_port = std::byteswap(dir.sin_port);
+}
+
+// --- Patrón F: puerto 0, el núcleo elige un puerto efímero ---
+
+// Correcto — 0 es el mismo valor en cualquier orden de bytes. No debe avisar.
+void bien_puerto_efimero(struct sockaddr_in& dir) {
+    dir.sin_port = 0;
+}
+
+// Correcto — lo mismo con inicializador designado. No debe avisar.
+void bien_puerto_efimero_designado() {
+    struct sockaddr_in dir = { .sin_family = AF_INET, .sin_port = 0 };
+    (void)dir;
+}
+
+// Control: 0x0101 también lee igual en los dos órdenes, pero solo por
+// casualidad; aquí la conversión sí falta. Debe avisar.
+void bug_puerto_simetrico(struct sockaddr_in& dir) {
+    dir.sin_port = 0x0101;
 }

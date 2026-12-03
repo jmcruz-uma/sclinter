@@ -6,11 +6,17 @@ import Parser from "web-tree-sitter";
 // cuando el destino es claramente numérico.
 //
 // Motivo (criterio del profesor): en esta asignatura, toda entrada por
-// teclado se trata como una secuencia de caracteres, y hay que usar
-// std::cin/std::getline. read() sobre el teclado arrastra fallos
-// típicos aunque el destino sea un buffer de bytes: olvidar el '\0'
-// final, o acabar escribiendo directamente sobre un std::string (que en
-// esta asignatura también está restringido, ver memcpy-string-data-prohibido).
+// teclado se trata como una secuencia de caracteres. Quien llama a
+// read(0, ...) quiere leer texto, y para eso se recomienda std::getline()
+// (un entero suelto, como la opción de un menú, se lee con std::cin y nadie
+// lo haría con read). read() sobre el teclado arrastra fallos típicos,
+// medidos en exámenes reales: leer un número como bytes binarios, comparar
+// con strcmp sin '\0' o con el '\n' de la línea dentro, o acabar escribiendo
+// directamente sobre un std::string (que en esta asignatura también está
+// restringido, ver memcpy-string-data-prohibido).
+//
+// El mensaje repite el descriptor tal como lo escribió el estudiante
+// (`0` o `STDIN_FILENO`).
 //
 // No mira el tipo del destino en absoluto — a propósito, es una
 // prohibición de la función sobre ese descriptor, no del tipo del dato.
@@ -45,8 +51,8 @@ export function findReadDesdeTecladoIssues(
             startIndex: n.startIndex,
             endIndex: n.endIndex,
             message:
-              "La entrada por teclado se trata siempre como una secuencia de caracteres. " +
-              "Utiliza std::cin o std::getline() en vez de read() aquí.",
+              "La entrada por teclado se trata como una secuencia de caracteres. " +
+              `Se recomienda std::getline() en vez de read(${fdArg.text},...).`,
           });
         }
       }

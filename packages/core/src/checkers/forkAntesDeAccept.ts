@@ -1,10 +1,15 @@
 import Parser from "web-tree-sitter";
 
 // Regla: fork() aparece ANTES que la primera llamada a accept() en la
-// misma función. En el patrón de servidor con proceso por conexión que
-// se enseña en esta asignatura, el orden esperado es accept() -> fork()
-// dentro del bucle de atención a clientes; forkar antes de aceptar ninguna
-// conexión no da el descriptor correcto al hijo.
+// misma función. En el servidor con un proceso por conexión que se enseña
+// en esta asignatura, el servidor primero se bloquea en accept() y, cuando
+// llega una petición, crea el hijo que la atiende: el orden esperado es
+// accept() -> fork() dentro del bucle de atención a clientes. La regla
+// refleja ese diseño, no un fallo universal. Si el padre acepta después del
+// fork(), el hijo no recibe la conexión, que es el error típico; pero si es
+// el hijo quien llama a accept() sobre el socket de escucha heredado (un
+// servidor que crea los hijos por adelantado), el programa funciona y
+// simplemente sigue otro diseño distinto del que se pide.
 //
 // LIMITACIÓN CONOCIDA: solo mira orden textual dentro de la misma función,
 // no rutas de ejecución. Si el fork() está deliberadamente antes por un

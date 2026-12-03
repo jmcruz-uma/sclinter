@@ -1,15 +1,16 @@
 import Parser from "web-tree-sitter";
+import { definicionesDeFuncionesPropias } from "./aliasTracking";
 
 // Regla: la rama del hijo (`if (pid == 0) { ... }`, `if (!pid)`, etc.,
 // donde `pid` viene de fork()) no termina con exit()/_exit()/return como
 // última sentencia. Si además ese `if` está anidado dentro de un bucle
 // que contiene la propia llamada a fork(), es un error grave: el hijo
-// puede volver a la cabecera del bucle y forkar de nuevo (fork bomb /
-// jerarquía de procesos completamente descontrolada).
+// puede volver a la cabecera del bucle y llamar otra vez a fork() (bomba
+// de procesos, jerarquía completamente descontrolada).
 //
 // Si el `if` NO está dentro de ese tipo de bucle, se avisa igual pero
 // con un mensaje más suave — no termina explícitamente, pero no hay
-// evidencia de que vaya a re-forkar.
+// evidencia de que vaya a llamar otra vez a fork().
 //
 // ANÁLISIS DE TERMINACIÓN (`alwaysExits`): no basta con mirar la última
 // sentencia — se comprueba recursivamente si la rama del hijo termina por
@@ -22,6 +23,13 @@ import Parser from "web-tree-sitter";
 // Se IGNORAN los comentarios: en tree-sitter son nodos `comment` dentro de
 // `namedChildren`, y sin filtrarlos un `exit(0); // ...` tomaba el comentario
 // como última sentencia y avisaba de más (falso positivo real del conjunto de pruebas).
+//   - una llamada a una función PROPIA del fichero que no vuelve nunca
+//     (`hijo(...)` cuyo cuerpo acaba en exit() o en un bucle infinito).
+//     Para decidir si una función vuelve se usa el mismo análisis con dos
+//     cambios, porque dentro de una función auxiliar `return` VUELVE a quien
+//     la llamó: un return no cuenta como terminación, y un bucle infinito
+//     solo cuenta si no tiene ningún return dentro. Se memoriza por nombre;
+//     mientras se calcula (recursión), se da por hecho que la función vuelve.
 // LÍMITE DELIBERADO: un bucle CON condición (while(cond)/for(cond)) se
 // considera que puede caer por el final. Es a propósito: si el hijo sirve y
 // luego cae al bucle de fork del padre, es justo el fork-bomb que hay que
@@ -86,17 +94,37 @@ function realChildren(node: Parser.SyntaxNode): Parser.SyntaxNode[] {
   return node.namedChildren.filter((c) => c.type !== "comment");
 }
 
-/** ¿Es una sentencia de terminación directa (return o exit()/_exit())? */
-function isTermination(stmt: Parser.SyntaxNode): boolean {
-  if (stmt.type === "return_statement") return true;
+/** Contexto del análisis de terminación.
+ *  - `aceptaReturn`: true en la rama del hijo (un return termina el proceso
+ *    en el caso que se analiza); false al decidir si una función auxiliar
+ *    vuelve (ahí un return vuelve a quien la llamó).
+ *  - `noVuelve`: ¿la función propia con ese nombre no vuelve nunca? */
+interface Contexto {
+  aceptaReturn: boolean;
+  noVuelve: (nombre: string) => boolean;
+}
+
+/** ¿Es una sentencia de terminación directa (return, exit()/_exit() o una
+ * llamada a una función propia que no vuelve nunca)? */
+function isTermination(stmt: Parser.SyntaxNode, ctx: Contexto): boolean {
+  if (stmt.type === "return_statement") return ctx.aceptaReturn;
   if (stmt.type === "expression_statement") {
     const expr = realChildren(stmt)[0];
     if (expr?.type === "call_expression") {
       const func = expr.childForFieldName("function");
       if (func && /(^|::)(exit|_exit)$/.test(func.text)) return true;
+      if (func?.type === "identifier" && ctx.noVuelve(func.text)) return true;
     }
   }
   return false;
+}
+
+/** ¿Hay algún return dentro de este subárbol? (Las lambdas no cuentan: su
+ * return sale de la lambda, no de la función que se analiza.) */
+function contieneReturn(node: Parser.SyntaxNode): boolean {
+  if (node.type === "return_statement") return true;
+  if (node.type === "lambda_expression") return false;
+  return node.namedChildren.some(contieneReturn);
 }
 
 /** ¿Hay un break que escape de ESTE bucle (no dentro de un bucle/switch
@@ -135,28 +163,28 @@ function isInfiniteLoop(stmt: Parser.SyntaxNode): boolean {
 }
 
 /** ¿Este nodo termina por TODOS los caminos (el hijo no cae por el final)? */
-function alwaysExits(node: Parser.SyntaxNode): boolean {
+function alwaysExits(node: Parser.SyntaxNode, ctx: Contexto): boolean {
   switch (node.type) {
     case "compound_statement":
       // Si alguna sentencia termina incondicionalmente, lo que sigue es
       // código muerto y el bloque entero termina.
-      return realChildren(node).some(alwaysExits);
+      return realChildren(node).some((c) => alwaysExits(c, ctx));
     case "return_statement":
-      return true;
+      return ctx.aceptaReturn;
     case "expression_statement":
-      return isTermination(node);
+      return isTermination(node, ctx);
     case "if_statement": {
       const consequence = node.childForFieldName("consequence");
       const alternative = node.childForFieldName("alternative");
       if (!consequence || !alternative) return false; // sin else, un camino cae
       const cuerpoElse =
         alternative.type === "else_clause" ? realChildren(alternative)[0] : alternative;
-      return !!cuerpoElse && alwaysExits(consequence) && alwaysExits(cuerpoElse);
+      return !!cuerpoElse && alwaysExits(consequence, ctx) && alwaysExits(cuerpoElse, ctx);
     }
     case "while_statement":
     case "for_statement":
     case "do_statement":
-      return isInfiniteLoop(node);
+      return isInfiniteLoop(node) && (ctx.aceptaReturn || !contieneReturn(node));
     default:
       return false;
   }
@@ -192,6 +220,20 @@ export function findHijoSinTerminarIssues(
 ): Finding[] {
   const findings: Finding[] = [];
 
+  // ¿Una función propia no vuelve nunca a quien la llama?
+  const definiciones = definicionesDeFuncionesPropias(tree.rootNode);
+  const memoNoVuelve = new Map<string, boolean>();
+  function noVuelve(nombre: string): boolean {
+    const previo = memoNoVuelve.get(nombre);
+    if (previo !== undefined) return previo;
+    memoNoVuelve.set(nombre, false);
+    const cuerpo = definiciones.get(nombre)?.childForFieldName("body");
+    const resultado = !!cuerpo && alwaysExits(cuerpo, { aceptaReturn: false, noVuelve });
+    memoNoVuelve.set(nombre, resultado);
+    return resultado;
+  }
+  const ctxRamaDelHijo: Contexto = { aceptaReturn: true, noVuelve };
+
   function walkFunctions(n: Parser.SyntaxNode) {
     if (n.type === "function_definition") {
       const forkVars = forkVarNames(n);
@@ -202,7 +244,7 @@ export function findHijoSinTerminarIssues(
               if (!isChildCondition(m, name)) continue;
               const consequence = m.childForFieldName("consequence");
               if (!consequence) continue;
-              if (alwaysExits(consequence)) continue;
+              if (alwaysExits(consequence, ctxRamaDelHijo)) continue;
 
               const dangerousLoop = findAncestorLoops(m).some((loop) => containsForkCall(loop));
               findings.push({

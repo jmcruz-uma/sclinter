@@ -93,3 +93,99 @@ void mal_bucle_finito_cae() {
     }
     wait(nullptr);
 }
+
+// --- La rama del hijo llama a una función propia ---
+
+// Bucle infinito sin break ni return: no vuelve nunca.
+void servir_para_siempre() {
+    while (1) {
+        printf("sirviendo\n");
+    }
+}
+
+// Termina con exit() por todos los caminos.
+void servir_y_salir(int n) {
+    if (n < 0) {
+        exit(1);
+    }
+    printf("servido\n");
+    exit(0);
+}
+
+// No vuelve porque llama a otra función propia que no vuelve.
+void servir_a_traves_de_otra() {
+    printf("preparando\n");
+    servir_y_salir(1);
+}
+
+// Vuelve con return: dentro de una función auxiliar, return vuelve a quien llama.
+void servir_y_volver() {
+    printf("servido\n");
+    return;
+}
+
+// Bucle infinito con un return dentro: la función puede volver.
+void servir_hasta_error() {
+    while (1) {
+        if (getchar() == EOF) return;
+    }
+}
+
+// Acaba sin exit(): vuelve a quien la llama.
+void servir_sin_salir() {
+    printf("servido\n");
+}
+
+// (f) La función llamada no vuelve nunca (bucle infinito) -> no avisa
+void ok_funcion_bucle_infinito() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        servir_para_siempre();
+    }
+    wait(nullptr);
+}
+
+// (g) La función llamada termina con exit() -> no avisa
+void ok_funcion_con_exit() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        servir_y_salir(0);
+    }
+    wait(nullptr);
+}
+
+// (h) La función llamada no vuelve a través de otra función propia -> no avisa
+void ok_funcion_transitiva() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        servir_a_traves_de_otra();
+    }
+    wait(nullptr);
+}
+
+// (i) CONTROL: la función llamada vuelve con return -> SÍ avisa
+void mal_funcion_con_return() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        servir_y_volver();
+    }
+    wait(nullptr);
+}
+
+// (j) CONTROL: la función llamada tiene un return dentro de su bucle infinito -> SÍ avisa
+void mal_funcion_bucle_con_return() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        servir_hasta_error();
+    }
+    wait(nullptr);
+}
+
+// (k) CONTROL: la función llamada acaba sin exit() -> SÍ avisa
+void mal_funcion_sin_exit() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        servir_sin_salir();
+    }
+    wait(nullptr);
+}

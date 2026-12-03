@@ -5,7 +5,9 @@
 
 // --- accept() sin listen() ---
 
-void bug_accept_sin_listen(int sd, struct sockaddr* addr, socklen_t* len) {
+// El socket se crea aquí y nunca pasa por listen(). Debe avisar.
+void bug_accept_sin_listen(struct sockaddr* addr, socklen_t* len) {
+    int sd = socket(AF_INET, SOCK_STREAM, 0);
     int csd = accept(sd, addr, len);
     (void)csd;
 }
@@ -13,6 +15,51 @@ void bug_accept_sin_listen(int sd, struct sockaddr* addr, socklen_t* len) {
 void bien_accept_con_listen(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
+    (void)csd;
+}
+
+// El listen() está dentro de una función propia llamada antes del accept(),
+// directamente o a través de otra función propia. No debe avisar.
+int preparar_escucha(int sd) {
+    listen(sd, 5);
+    return sd;
+}
+
+int crear_servidor() {
+    int sd = socket(AF_INET, SOCK_STREAM, 0);
+    return preparar_escucha(sd);
+}
+
+void bien_listen_en_funcion_propia(struct sockaddr* addr, socklen_t* len) {
+    int sd = crear_servidor();
+    int csd = accept(sd, addr, len);
+    (void)csd;
+}
+
+// El socket llega como parámetro: lo preparó quien llama (el fichero tiene
+// listen()). No debe avisar.
+void bien_socket_parametro(int lfd, struct sockaddr* addr, socklen_t* len) {
+    int csd = accept(lfd, addr, len);
+    (void)csd;
+}
+
+// Control: la función propia llamada antes no hace listen(). Debe avisar.
+int solo_socket() {
+    return socket(AF_INET, SOCK_STREAM, 0);
+}
+
+void bug_funcion_propia_sin_listen(struct sockaddr* addr, socklen_t* len) {
+    int sd = solo_socket();
+    int csd = accept(sd, addr, len);
+    (void)csd;
+}
+
+// Control: la función que hace listen() se llama DESPUÉS del accept().
+// Debe avisar.
+void bug_listen_despues_de_accept(struct sockaddr* addr, socklen_t* len) {
+    int sd = socket(AF_INET, SOCK_STREAM, 0);
+    int csd = accept(sd, addr, len);
+    preparar_escucha(sd);
     (void)csd;
 }
 

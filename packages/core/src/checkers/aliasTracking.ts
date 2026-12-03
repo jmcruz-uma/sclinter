@@ -66,17 +66,26 @@ export function ampliarConAlias(
  * permite distinguir "función propia del estudiante" sin necesitar una
  * lista de exclusión de funciones de sistema. */
 export function funcionesDefinidasEnFichero(root: Parser.SyntaxNode): Set<string> {
-  const names = new Set<string>();
+  return new Set(definicionesDeFuncionesPropias(root).keys());
+}
+
+/** Lo mismo que `funcionesDefinidasEnFichero`, pero con el nodo
+ * `function_definition` de cada nombre, para las reglas que necesitan
+ * mirar dentro del cuerpo de la función llamada. */
+export function definicionesDeFuncionesPropias(
+  root: Parser.SyntaxNode
+): Map<string, Parser.SyntaxNode> {
+  const defs = new Map<string, Parser.SyntaxNode>();
   function walk(n: Parser.SyntaxNode) {
     if (n.type === "function_definition") {
       const declNode = n.childForFieldName("declarator");
       if (declNode?.type === "function_declarator") {
         const nameNode = declNode.childForFieldName("declarator");
-        if (nameNode?.type === "identifier") names.add(nameNode.text);
+        if (nameNode?.type === "identifier") defs.set(nameNode.text, n);
       }
     }
     for (const child of n.namedChildren) walk(child);
   }
   walk(root);
-  return names;
+  return defs;
 }

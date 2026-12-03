@@ -1,8 +1,9 @@
 import Parser from "web-tree-sitter";
+import { definicionesDeFuncionesPropias } from "./aliasTracking";
 
-// Regla: el fichero llama a fork() en algún punto pero, dentro de la
-// misma función, no hay ningún wait()/waitpid() FUERA de la rama del
-// hijo, ni un signal(SIGCHLD/SIGCLD, SIG_IGN).
+// Regla: el fichero llama a fork() en algún punto pero no hay ningún
+// wait()/waitpid() que ejecute el padre, ni un signal(SIGCHLD/SIGCLD,
+// SIG_IGN).
 //
 // Importante: un wait()/waitpid() dentro de la propia rama del hijo
 // (`if (pid == 0) { wait(...); ... }`) NO cuenta como reaping válido —
@@ -31,6 +32,30 @@ import Parser from "web-tree-sitter";
 // reaping en absoluto"; ante la duda, silencio antes que ruido. Solo se
 // reconoce el registro vía signal(); sigaction() queda fuera de alcance,
 // coherente con el resto de la regla.
+//
+// WAIT EN OTRA FUNCIÓN PROPIA: es habitual repartir el padre en funciones
+// (`main` hace el fork() y llama a `padre()`, que llama a wait(); o
+// `padre()` llama a `crearHijo()`, que hace el fork(), y luego a wait()).
+// Un wait()/waitpid() o un signal(SIGCHLD, SIG_IGN) en otra función propia
+// cuenta, con estas excepciones:
+//   - la función la ejecuta SOLO EL HIJO: todas sus llamadas están dentro
+//     de una rama del hijo, o dentro de otra función que ejecuta solo el
+//     hijo. Es el mismo caso que el wait() escrito en la propia rama:
+//       void atender(int c) { ...; wait(NULL); exit(0); }
+//       ... if (pid == 0) atender(c);      // el padre no espera nunca
+//   - la función no se usa en ningún sitio del fichero (y no es `main`), o
+//     solo se usa desde funciones que tampoco ejecuta el padre: el padre
+//     no llega a ejecutar ese wait().
+//   - la función es la manejadora de una señal distinta de SIGCHLD
+//     (`signal(SIGTERM, h)`): se ejecuta cuando llega esa señal, que no
+//     tiene relación con que termine un hijo, así que un wait() ahí no
+//     espera a los hijos de forma fiable (la manejadora de SIGCHLD tiene su
+//     propio tratamiento, más arriba).
+//     Caso real: el padre hace kill(pid, SIGTERM) y la manejadora, que
+//     ejecuta el hijo, llama a wait() sin tener hijos que esperar.
+// Si la función se usa de cualquier otra forma sin llamarla directamente
+// (como puntero, o pasada a un hilo), no se puede saber quién la ejecuta y
+// su wait() cuenta.
 
 export interface Finding {
   startIndex: number;
@@ -209,6 +234,81 @@ function isInsideChildBranch(node: Parser.SyntaxNode, forkVars: Set<string>): bo
   return false;
 }
 
+/** ¿Hay en `fn` un wait()/waitpid() fuera de la rama del hijo, o un
+ * signal(SIGCHLD, SIG_IGN)? */
+function esperaALosHijosEn(fn: Parser.SyntaxNode): boolean {
+  const forkVars = forkVarNames(fn);
+  return (
+    findCalls(fn, ["wait", "waitpid"]).some((w) => !isInsideChildBranch(w, forkVars)) ||
+    hasSigchldIgnore(fn)
+  );
+}
+
+/** ¿Es `id` la manejadora en un `signal(S, id)` con S distinta de SIGCHLD? */
+function esManejadoraDeOtraSenal(id: Parser.SyntaxNode): boolean {
+  const args = id.parent;
+  const llamada = args?.parent;
+  if (args?.type !== "argument_list" || llamada?.type !== "call_expression") return false;
+  const nombre = llamada.childForFieldName("function")?.text.replace(/^.*::/, "");
+  if (nombre !== "signal") return false;
+  const [senal, manejadora] = args.namedChildren;
+  return (
+    manejadora?.startIndex === id.startIndex &&
+    !!senal &&
+    !["SIGCHLD", "SIGCLD"].includes(senal.text)
+  );
+}
+
+/** ¿Puede ejecutar el padre cada función propia del fichero? Ver el
+ * comentario de cabecera, WAIT EN OTRA FUNCIÓN PROPIA. */
+function clasificadorDeUso(
+  root: Parser.SyntaxNode,
+  definiciones: Map<string, Parser.SyntaxNode>
+): (nombre: string) => boolean {
+  // Apariciones de cada nombre de función propia que no son su declarador
+  // (ni en la definición ni en un prototipo).
+  const usos = new Map<string, Parser.SyntaxNode[]>();
+  function walk(n: Parser.SyntaxNode) {
+    if (n.type === "identifier" && definiciones.has(n.text) && n.parent?.type !== "function_declarator") {
+      const lista = usos.get(n.text) ?? [];
+      lista.push(n);
+      usos.set(n.text, lista);
+    }
+    for (const child of n.namedChildren) walk(child);
+  }
+  walk(root);
+
+  const memo = new Map<string, boolean>();
+  function puedeEjecutarlaElPadre(nombre: string): boolean {
+    const previo = memo.get(nombre);
+    if (previo !== undefined) return previo;
+    // Mientras se calcula (recursión), ante la duda, la puede ejecutar el padre.
+    memo.set(nombre, true);
+    const resultado =
+      nombre === "main" ||
+      (usos.get(nombre) ?? []).some((id) => {
+        const llamada = id.parent;
+        const esLlamadaDirecta =
+          llamada?.type === "call_expression" &&
+          llamada.childForFieldName("function")?.startIndex === id.startIndex;
+        if (!esLlamadaDirecta) {
+          // Manejadora de otra señal: su wait() no espera a los hijos de forma fiable.
+          // Cualquier otro uso (puntero, hilo...): no se sabe quién la ejecuta.
+          return !esManejadoraDeOtraSenal(id);
+        }
+        const contenedora = enclosingFunction(llamada!);
+        if (!contenedora) return true;
+        if (isInsideChildBranch(llamada!, forkVarNames(contenedora))) return false;
+        const nombreContenedora = functionDefName(contenedora);
+        if (!nombreContenedora || !definiciones.has(nombreContenedora)) return true;
+        return puedeEjecutarlaElPadre(nombreContenedora);
+      });
+    memo.set(nombre, resultado);
+    return resultado;
+  }
+  return puedeEjecutarlaElPadre;
+}
+
 export function findZombiesSinReapIssues(
   tree: Parser.Tree,
   _language: Parser.Language
@@ -219,6 +319,14 @@ export function findZombiesSinReapIssues(
   // El reaping en una manejadora de SIGCHLD es global al proceso: se
   // comprueba una sola vez sobre todo el fichero, no por función.
   const handlerReaps = hasSigchldHandlerThatReaps(tree.rootNode);
+
+  // wait()/waitpid() o signal(SIGCHLD, SIG_IGN) en otra función propia que
+  // puede ejecutar el padre.
+  const definiciones = definicionesDeFuncionesPropias(tree.rootNode);
+  const puedeEjecutarlaElPadre = clasificadorDeUso(tree.rootNode, definiciones);
+  const funcionesQueEsperan = [...definiciones]
+    .filter(([nombre, def]) => puedeEjecutarlaElPadre(nombre) && esperaALosHijosEn(def))
+    .map(([, def]) => def.startIndex);
 
   const byFunction = new Map<number, Parser.SyntaxNode[]>();
   for (const call of forkCalls) {
@@ -231,11 +339,8 @@ export function findZombiesSinReapIssues(
 
   for (const [, calls] of byFunction) {
     const fn = enclosingFunction(calls[0])!;
-    const forkVars = forkVarNames(fn);
-    const waitCalls = findCalls(fn, ["wait", "waitpid"]);
-    const hasWaitFueraDelHijo = waitCalls.some((w) => !isInsideChildBranch(w, forkVars));
-    const ignoresSigchld = hasSigchldIgnore(fn);
-    if (hasWaitFueraDelHijo || ignoresSigchld || handlerReaps) continue;
+    const esperaOtraFuncion = funcionesQueEsperan.some((inicio) => inicio !== fn.startIndex);
+    if (esperaALosHijosEn(fn) || esperaOtraFuncion || handlerReaps) continue;
 
     for (const forkCall of calls) {
       findings.push({
@@ -243,7 +348,8 @@ export function findZombiesSinReapIssues(
         endIndex: forkCall.endIndex,
         message:
           "No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, " +
-          "SIG_IGN). Es posible que los procesos hijos queden zombies.",
+          "SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos " +
+          "queden zombies.",
       });
     }
   }
