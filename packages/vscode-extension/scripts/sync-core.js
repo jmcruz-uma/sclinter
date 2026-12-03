@@ -38,6 +38,9 @@ function copyDir(src, dest) {
 
 copyDir(path.join(CORE_DIR, "src", "checkers"), path.join(EXT_DIR, "src", "checkers"));
 copyDir(path.join(CORE_DIR, "src", "rules"), path.join(EXT_DIR, "src", "rules"));
+// La versión (fuente única en core) viaja igual que las reglas: report.ts la
+// importa como "../version".
+fs.copyFileSync(path.join(CORE_DIR, "src", "version.ts"), path.join(EXT_DIR, "src", "version.ts"));
 
 fs.mkdirSync(path.join(EXT_DIR, "assets"), { recursive: true });
 fs.copyFileSync(
@@ -45,4 +48,4 @@ fs.copyFileSync(
   path.join(EXT_DIR, "assets", "tree-sitter-cpp.wasm")
 );
 
-console.log("sync-core: copiado src/checkers, src/rules y assets/tree-sitter-cpp.wasm desde packages/core.");
+console.log("sync-core: copiado src/checkers, src/rules, src/version.ts y assets/tree-sitter-cpp.wasm desde packages/core.");

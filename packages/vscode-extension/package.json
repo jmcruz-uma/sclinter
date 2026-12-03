@@ -2,7 +2,8 @@
   "name": "sclinter",
   "displayName": "sclinter",
   "description": "Chequeo de errores típicos de Software de Comunicaciones (ETSIT UMA) — avisa al guardar/abrir un .cpp/.c",
-  "version": "1.0.12",
+  "version": "0.0.0",
+  "//version": "La versión real se escribe solo en packages/core/src/version.ts; scripts/package-isolated.js la estampa aquí al generar el .vsix y borra esta nota.",
   "publisher": "jmcruz-uma-etsit",
   "icon": "icon.png",
   "engines": {

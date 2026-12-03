@@ -20,6 +20,7 @@ fi
 CORPUS="$*"
 COMMIT=$(git rev-parse --short HEAD)
 COMMIT_LARGO=$(git rev-parse HEAD)
+VERSION_SCLINTER=$(node packages/cli/out/bin/check.js --version)
 TMP=$(mktemp)
 
 find "$@" \( -name '*.c' -o -name '*.cpp' \) | sort | while read -r f; do
@@ -33,6 +34,7 @@ TOTAL=$(grep -c '^  \[línea' "$TMP")
   echo "#"
   echo "# Generado: $(date +%Y-%m-%d)"
   echo "# Commit:   $COMMIT ($COMMIT_LARGO)"
+  echo "# Versión:  $VERSION_SCLINTER"
   [ -n "$NOTA" ] && echo "#           $NOTA"
   echo "#"
   echo "# Corpus:   $CORPUS ($(grep -c '^### ' "$TMP") ficheros .c/.cpp)"

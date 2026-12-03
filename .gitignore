@@ -7,4 +7,5 @@ CLAUDE.md
 # se edita a mano y no se versiona por duplicado.
 packages/vscode-extension/src/checkers/
 packages/vscode-extension/src/rules/
+packages/vscode-extension/src/version.ts
 packages/vscode-extension/assets/

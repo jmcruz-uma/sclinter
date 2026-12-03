@@ -25,6 +25,41 @@ const archivos = fs
   .filter((f) => f.endsWith(".cpp") || f.endsWith(".c"))
   .sort();
 
+// La versión se escribe en un único sitio, packages/core/src/version.ts. Se
+// comprueba que ningún otro fichero declara una versión propia y que el CLI
+// compilado responde con esa misma versión.
+function erroresDeVersion() {
+  const raiz = path.join(__dirname, "..");
+  const leerJson = (p) => JSON.parse(fs.readFileSync(path.join(raiz, p), "utf8"));
+  const errores = [];
+
+  const fuente = fs.readFileSync(path.join(raiz, "packages", "core", "src", "version.ts"), "utf8");
+  const m = fuente.match(/export const VERSION = "(\d+\.\d+\.\d+)";/);
+  if (!m) errores.push('packages/core/src/version.ts no contiene `export const VERSION = "X.Y.Z";`.');
+
+  for (const p of ["package.json", "packages/core/package.json", "packages/cli/package.json"]) {
+    if ("version" in leerJson(p)) {
+      errores.push(`${p} declara "version"; la versión solo se escribe en packages/core/src/version.ts.`);
+    }
+  }
+  const versionExtension = leerJson("packages/vscode-extension/package.json").version;
+  if (versionExtension !== "0.0.0") {
+    errores.push(
+      `packages/vscode-extension/package.json lleva "version": "${versionExtension}"; debe llevar ` +
+        `"0.0.0", porque la versión real se estampa al empaquetar.`
+    );
+  }
+
+  if (m) {
+    const delCli = execFileSync("node", [CLI_BIN, "--version"]).toString().trim();
+    if (delCli !== m[1]) errores.push(`El CLI responde --version con "${delCli}" en vez de "${m[1]}".`);
+  }
+  return errores;
+}
+
+const errores = erroresDeVersion();
+for (const e of errores) console.log(`FALLO versión: ${e}`);
+
 let fallos = 0;
 for (const f of archivos) {
   try {
@@ -38,4 +73,5 @@ for (const f of archivos) {
 }
 
 console.log(`\n${archivos.length - fallos}/${archivos.length} ficheros ejecutados sin errores.`);
-if (fallos > 0) process.exit(1);
+if (errores.length > 0) console.log(`${errores.length} fallo(s) de coherencia de la versión.`);
+if (fallos > 0 || errores.length > 0) process.exit(1);

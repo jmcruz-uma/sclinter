@@ -1,6 +1,5 @@
 {
   "name": "@sclinter/cli",
-  "version": "1.0.0",
   "description": "Interfaz de línea de comandos de sclinter. node out/bin/check.js <fichero.cpp>",
   "bin": {
     "sclinter": "./out/bin/check.js"

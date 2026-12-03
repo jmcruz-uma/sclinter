@@ -1,13 +1,48 @@
 import Parser from "web-tree-sitter";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { buildReport, formatReport } from "@sclinter/core";
+import { VERSION, buildReport, formatReport } from "@sclinter/core";
+
+const USO = [
+  "Uso: sclinter <fichero>",
+  "     sclinter --help",
+  "     sclinter --version",
+].join("\n");
+
+const AYUDA = [
+  USO,
+  "",
+  "Analiza un fichero de código fuente y muestra los avisos de las reglas de sclinter.",
+  "Los ficheros .c se analizan como C, y cualquier otra extensión, como C++.",
+].join("\n");
+
+/** Termina con un mensaje de error seguido del uso (código de salida 1). */
+function fallo(mensaje: string): never {
+  console.error(`${mensaje}\n${USO}`);
+  process.exit(1);
+}
 
 async function main() {
-  const target = process.argv[2];
-  if (!target) {
-    console.error("Uso: node check.js <fichero.cpp>");
+  const arg = process.argv[2];
+  if (arg === undefined) {
+    console.error(USO);
     process.exit(1);
+  }
+  if (arg === "--help") {
+    console.log(AYUDA);
+    return;
+  }
+  if (arg === "--version") {
+    console.log(VERSION);
+    return;
+  }
+  if (arg.startsWith("-")) fallo(`La opción «${arg}» no existe.`);
+
+  let code: string;
+  try {
+    code = fs.readFileSync(arg, "utf8");
+  } catch {
+    fallo(`No se puede leer el fichero «${arg}».`);
   }
 
   await Parser.init();
@@ -21,12 +56,11 @@ async function main() {
   const parser = new Parser();
   parser.setLanguage(Cpp);
 
-  const code = fs.readFileSync(target, "utf8");
   const tree = parser.parse(code);
 
-  const isC = path.extname(target).toLowerCase() === ".c";
+  const isC = path.extname(arg).toLowerCase() === ".c";
   const findings = buildReport(code, tree, Cpp, { isC });
-  console.log(formatReport(path.basename(target), findings));
+  console.log(formatReport(path.basename(arg), findings));
 
   // Código de salida 0 siempre: esto es un aviso, no un bloqueo de entrega.
 }

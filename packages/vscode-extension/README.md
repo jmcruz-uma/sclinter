@@ -24,7 +24,9 @@ pasar por alto un fallo. Tómalo como una ayuda, no como una garantía.
 Desde el `.vsix`:
 
 ```
-code --install-extension sclinter-1.0.4.vsix
+code --install-extension sclinter-X.Y.Z.vsix
 ```
+
+(`X.Y.Z` es la versión del fichero que hayas descargado.)
 
 O desde VS Code: `Extensiones` → menú `...` → `Instalar desde VSIX...`.

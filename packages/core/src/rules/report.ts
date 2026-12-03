@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { RULES } from "./index";
 import { codigoDe } from "./codigos";
+import { VERSION } from "../version";
 
 export interface ReportFinding {
   ruleId: string;
@@ -75,20 +76,20 @@ export function buildRangedReport(
 
 export function formatReport(fileName: string, findings: ReportFinding[]): string {
   const lines: string[] = [];
-  lines.push(`=== Informe previo a entrega — ${fileName} ===`);
+  lines.push(`=== sclinter ${VERSION} · informe sobre ${fileName} ===`);
   lines.push("");
 
   if (findings.length === 0) {
-    lines.push("Sin avisos de las reglas conocidas. Esto NO es una garantía de que el");
-    lines.push("ejercicio esté bien: solo confirma que no aparece ninguno de los patrones");
-    lines.push("de error mecánico ya catalogados.");
+    lines.push("Ningún aviso. La herramienta no es infalible, así que esto no garantiza");
+    lines.push("que el código sea correcto.");
   } else {
     for (const f of findings) {
       lines.push(`  [línea ${f.line}] (${f.codigo}) ${f.message}`);
     }
     lines.push("");
-    lines.push(`${findings.length} aviso(s). Revísalos antes de entregar — no bloquean la`);
-    lines.push("entrega, son pistas sobre errores mecánicos frecuentes.");
+    const n = findings.length;
+    lines.push(`${n} ${n === 1 ? "aviso" : "avisos"}. Cada aviso da pistas sobre un posible error mecánico`);
+    lines.push("frecuente, pero conviene revisarlo porque la herramienta no es infalible.");
   }
 
   return lines.join("\n");

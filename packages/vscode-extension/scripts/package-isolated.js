@@ -57,6 +57,24 @@ copyDir(path.join(EXT_DIR, "src"), path.join(STAGING, "src"));
 // script sea seguro de ejecutar de forma aislada.
 copyDir(path.join(CORE_DIR, "src", "checkers"), path.join(STAGING, "src", "checkers"));
 copyDir(path.join(CORE_DIR, "src", "rules"), path.join(STAGING, "src", "rules"));
+fs.copyFileSync(path.join(CORE_DIR, "src", "version.ts"), path.join(STAGING, "src", "version.ts"));
+
+// La versión se escribe en un único sitio (core/src/version.ts). En el
+// repositorio el package.json de la extensión lleva "0.0.0"; aquí, en la copia
+// que se va a empaquetar, se estampa la versión real y se borra la nota
+// "//version", que solo tiene sentido dentro del repositorio.
+const fuenteVersion = fs.readFileSync(path.join(CORE_DIR, "src", "version.ts"), "utf8");
+const coincidencia = fuenteVersion.match(/export const VERSION = "(\d+\.\d+\.\d+)";/);
+if (!coincidencia) {
+  console.error("No se encuentra `export const VERSION = \"X.Y.Z\";` en core/src/version.ts.");
+  process.exit(1);
+}
+const manifiestoPath = path.join(STAGING, "package.json");
+const manifiesto = JSON.parse(fs.readFileSync(manifiestoPath, "utf8"));
+manifiesto.version = coincidencia[1];
+delete manifiesto["//version"];
+fs.writeFileSync(manifiestoPath, JSON.stringify(manifiesto, null, 2) + "\n");
+console.log("Versión estampada en el manifiesto:", coincidencia[1]);
 fs.mkdirSync(path.join(STAGING, "assets"), { recursive: true });
 fs.copyFileSync(
   path.join(CORE_DIR, "assets", "tree-sitter-cpp.wasm"),
