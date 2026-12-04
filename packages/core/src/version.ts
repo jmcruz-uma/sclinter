@@ -8,4 +8,4 @@
 // comprueba que todo esto se cumple.
 //
 // Para publicar una versión nueva se cambia esta línea y nada más.
-export const VERSION = "1.0.12";
+export const VERSION = "1.0.13";

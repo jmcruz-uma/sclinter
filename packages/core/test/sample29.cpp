@@ -23,7 +23,7 @@ void bien_alias_de_csd(int sd, struct sockaddr* addr, socklen_t* len) {
     read(conectado, buf, sizeof(buf)); // correcto
 }
 
-// --- Paso a función local (nivel 4) ---
+// --- Paso a una función propia que lo usa para E/S ---
 
 void manejar_conexion(int fd, struct sockaddr* addr, socklen_t* len) {
     char buf[64];
@@ -48,6 +48,59 @@ void bien_paso_antes_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
     // formas close() no está definida en el fichero, así que ni entraría
     // en el chequeo de función propia.
     close(sd);
+}
+
+// La función solo compara el descriptor, para saltárselo en un reenvío. No
+// hace E/S con él. No debe avisar.
+void reenviar_a_todos(const int* fds, int n, int sd_conexion, const char* msg) {
+    for (int i = 0; i < n; i++) {
+        if (fds[i] != sd_conexion) write_n(fds[i], msg, 8);
+    }
+}
+
+void bien_paso_solo_para_comparar(int sd, int* fds, int n, struct sockaddr* addr, socklen_t* len) {
+    listen(sd, 5);
+    int csd = accept(sd, addr, len);
+    (void)csd;
+    reenviar_a_todos(fds, n, sd, "mensaje");
+}
+
+// La función solo lo cierra. No debe avisar.
+void cerrar_servidor(int fd) {
+    close(fd);
+}
+
+void bien_paso_para_cerrar(int sd, struct sockaddr* addr, socklen_t* len) {
+    listen(sd, 5);
+    int csd = accept(sd, addr, len);
+    (void)csd;
+    cerrar_servidor(sd);
+}
+
+// La función copia el parámetro a otra variable y escribe con la copia.
+// Debe avisar.
+void responder_con_copia(int fd) {
+    int destino = fd;
+    write_n(destino, "ok", 2);
+}
+
+void bug_paso_y_copia_en_la_funcion(int sd, struct sockaddr* addr, socklen_t* len) {
+    listen(sd, 5);
+    int csd = accept(sd, addr, len);
+    (void)csd;
+    responder_con_copia(sd);
+}
+
+// La función no hace E/S, pero se lo pasa a otra que sí. Debe avisar.
+void atender_cliente(int fd) {
+    responder_con_copia(fd);
+}
+
+void bug_paso_en_cadena(int sd, struct sockaddr* addr, socklen_t* len) {
+    listen(sd, 5);
+    int csd = accept(sd, addr, len);
+    (void)csd;
+    atender_cliente(sd);
 }
 
 // --- Alias de extremos de pipe ---

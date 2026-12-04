@@ -5,10 +5,10 @@ import Parser from "web-tree-sitter";
 //
 // Deliberadamente conservador: solo sigue copias DIRECTAS de un
 // identificador a otro (`int x = riesgo;` o `x = riesgo;`), nunca a
-// través de una expresión, cálculo, o llamada a función — eso ya se
-// consideró análisis de flujo de datos demasiado ambicioso para esta
-// herramienta (ver discusión sobre trazar el descriptor A TRAVÉS de una
-// llamada a otra función: eso queda fuera a propósito).
+// través de una expresión o un cálculo, y siempre dentro de una función.
+// Las reglas que necesitan seguir un valor a través de una llamada lo
+// hacen por su cuenta, mirando el cuerpo de la función llamada y aplicando
+// ahí este mismo rastreo (ver entradaSalidaConSocketEscucha.ts).
 
 /** A partir de un conjunto de nombres ya considerados "peligrosos", amplía
  * el conjunto con copias directas de identificador a identificador que
