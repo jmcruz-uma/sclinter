@@ -37,7 +37,32 @@ alias sclinter='node /ruta/al/repo/packages/cli/out/bin/check.js'
 sclinter mi_ejercicio.cpp
 ```
 
+Se pueden analizar varios ficheros en la misma orden, y es más rápido que
+analizarlos de uno en uno, porque el analizador se pone en marcha una sola
+vez. Sale un informe por fichero, en el mismo orden:
+
+```
+sclinter ejercicio1.cpp ejercicio2.cpp ejercicio3.c
+sclinter *.cpp
+```
+
 `sclinter --version` muestra la versión, y `sclinter --help`, una ayuda breve.
+
+## Desactivar reglas
+
+Si no quieres que se aplique alguna regla, indica su código con
+`--desactivar`. Se pueden poner varios separados por comas, o repetir la
+opción:
+
+```
+sclinter --desactivar SC41 mi_ejercicio.cpp
+sclinter --desactivar SC41,SC20 mi_ejercicio.cpp
+sclinter --desactivar SC41 --desactivar SC20 mi_ejercicio.cpp
+```
+
+El informe indica al principio qué reglas no se han aplicado. Un código que
+no existe da un error, para que una errata no desactive nada sin que te des
+cuenta.
 
 ## Cómo leer el resultado
 

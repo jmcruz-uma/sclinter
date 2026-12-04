@@ -21,6 +21,17 @@ async function ensureParserReady(context: vscode.ExtensionContext): Promise<void
   parser.setLanguage(cppLanguage);
 }
 
+/** Códigos del ajuste `sclinter.reglasDesactivadas` que se aplican a este
+ * documento. El ajuste solo admite códigos válidos (la lista se estampa en el
+ * manifiesto al empaquetar); si se escribe a mano uno desconocido en
+ * settings.json, VS Code lo marca y aquí no tiene efecto. */
+function reglasDesactivadas(document: vscode.TextDocument): string[] {
+  return vscode.workspace
+    .getConfiguration("sclinter", document.uri)
+    .get<string[]>("reglasDesactivadas", [])
+    .map((c) => c.trim().toUpperCase());
+}
+
 function revisarDocumento(document: vscode.TextDocument): void {
   if (!LANGUAGES_SOPORTADAS.has(document.languageId)) return;
   if (!parser || !cppLanguage) return;
@@ -34,7 +45,7 @@ function revisarDocumento(document: vscode.TextDocument): void {
   // sea cual sea el modo de lenguaje que el estudiante fuerce manualmente
   // en el editor — el compilador real manda, no la vista del editor.
   const isC = path.extname(document.fileName).toLowerCase() === ".c";
-  const findings = buildRangedReport(tree, cppLanguage, { isC });
+  const findings = buildRangedReport(tree, cppLanguage, { isC, desactivadas: reglasDesactivadas(document) });
 
   const diagnosticosDelFichero: vscode.Diagnostic[] = findings.map((f) => {
     const range = new vscode.Range(
@@ -79,6 +90,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!editor) return;
       await parserListo;
       revisarDocumento(editor.document);
+    })
+  );
+
+  // Al cambiar las reglas desactivadas, se revisan de nuevo los ficheros
+  // abiertos para que el cambio se vea sin tener que guardarlos.
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration(async (evento) => {
+      if (!evento.affectsConfiguration("sclinter.reglasDesactivadas")) return;
+      await parserListo;
+      for (const document of vscode.workspace.textDocuments) {
+        revisarDocumento(document);
+      }
     })
   );
 

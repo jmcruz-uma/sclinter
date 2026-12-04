@@ -1,10 +1,10 @@
 import Parser from "web-tree-sitter";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { VERSION, buildReport, formatReport } from "@sclinter/core";
+import { VERSION, buildReport, codigosValidos, formatInformeIlegible, formatReport } from "@sclinter/core";
 
 const USO = [
-  "Uso: sclinter <fichero>",
+  "Uso: sclinter [--desactivar <códigos>] <fichero>...",
   "     sclinter --help",
   "     sclinter --version",
 ].join("\n");
@@ -12,8 +12,13 @@ const USO = [
 const AYUDA = [
   USO,
   "",
-  "Analiza un fichero de código fuente y muestra los avisos de las reglas de sclinter.",
-  "Los ficheros .c se analizan como C, y cualquier otra extensión, como C++.",
+  "Analiza uno o varios ficheros de código fuente y muestra los avisos de las reglas",
+  "de sclinter, con un informe por fichero. Los ficheros .c se analizan como C, y",
+  "cualquier otra extensión, como C++.",
+  "",
+  "Con --desactivar no se analizan las reglas indicadas, por su código y separadas",
+  "por comas (por ejemplo, --desactivar SC41,SC20). Esta opción se puede repetir",
+  "(--desactivar SC41 --desactivar SC20).",
 ].join("\n");
 
 /** Termina con un mensaje de error seguido del uso (código de salida 1). */
@@ -22,27 +27,47 @@ function fallo(mensaje: string): never {
   process.exit(1);
 }
 
-async function main() {
-  const arg = process.argv[2];
-  if (arg === undefined) {
-    console.error(USO);
-    process.exit(1);
+/** Añade a `destino` los códigos de una lista separada por comas, validados. */
+function anadirCodigos(lista: string, destino: string[]): void {
+  const validos = new Set(codigosValidos());
+  for (const trozo of lista.split(",")) {
+    const codigo = trozo.trim().toUpperCase();
+    if (codigo === "") continue;
+    if (!validos.has(codigo)) fallo(`El código «${trozo.trim()}» no corresponde a ninguna regla.`);
+    destino.push(codigo);
   }
-  if (arg === "--help") {
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args.includes("--help")) {
     console.log(AYUDA);
     return;
   }
-  if (arg === "--version") {
+  if (args.includes("--version")) {
     console.log(VERSION);
     return;
   }
-  if (arg.startsWith("-")) fallo(`La opción «${arg}» no existe.`);
 
-  let code: string;
-  try {
-    code = fs.readFileSync(arg, "utf8");
-  } catch {
-    fallo(`No se puede leer el fichero «${arg}».`);
+  const ficheros: string[] = [];
+  const desactivadas: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--desactivar") {
+      const lista = args[++i];
+      if (lista === undefined) fallo("Falta la lista de códigos después de --desactivar.");
+      anadirCodigos(lista, desactivadas);
+    } else if (a.startsWith("--desactivar=")) {
+      anadirCodigos(a.slice("--desactivar=".length), desactivadas);
+    } else if (a.startsWith("-")) {
+      fallo(`La opción «${a}» no existe.`);
+    } else {
+      ficheros.push(a);
+    }
+  }
+  if (ficheros.length === 0) {
+    console.error(USO);
+    process.exit(1);
   }
 
   await Parser.init();
@@ -56,13 +81,27 @@ async function main() {
   const parser = new Parser();
   parser.setLanguage(Cpp);
 
-  const tree = parser.parse(code);
-
-  const isC = path.extname(arg).toLowerCase() === ".c";
-  const findings = buildReport(code, tree, Cpp, { isC });
-  console.log(formatReport(path.basename(arg), findings));
-
-  // Código de salida 0 siempre: esto es un aviso, no un bloqueo de entrega.
+  // La gramática se carga una sola vez para todos los ficheros. Cada fichero
+  // pedido tiene su informe, también el que no se puede leer, que se marca
+  // como sin analizar; en ese caso el código de salida será 1. Los avisos
+  // nunca cambian el código de salida: no bloquean nada.
+  let ilegibles = 0;
+  ficheros.forEach((fichero, i) => {
+    if (i > 0) console.log("");
+    let code: string;
+    try {
+      code = fs.readFileSync(fichero, "utf8");
+    } catch {
+      console.log(formatInformeIlegible(path.basename(fichero), fichero));
+      ilegibles++;
+      return;
+    }
+    const tree = parser.parse(code);
+    const isC = path.extname(fichero).toLowerCase() === ".c";
+    const findings = buildReport(code, tree, Cpp, { isC, desactivadas });
+    console.log(formatReport(path.basename(fichero), findings, desactivadas));
+  });
+  if (ilegibles > 0) process.exitCode = 1;
 }
 
 main().catch((err) => {

@@ -1,9 +1,10 @@
 {
   "name": "sclinter",
   "displayName": "sclinter",
-  "description": "Chequeo de errores típicos de Software de Comunicaciones (ETSIT UMA) — avisa al guardar/abrir un .cpp/.c",
+  "description": "Chequea errores típicos en Software de Comunicaciones (ETSIT UMA). Avisa al abrir o guardar un fichero .cpp/.c",
   "version": "0.0.0",
   "//version": "La versión real se escribe solo en packages/core/src/version.ts; scripts/package-isolated.js la estampa aquí al generar el .vsix y borra esta nota.",
+  "//reglasDesactivadas": "La lista de códigos válidos del ajuste sclinter.reglasDesactivadas (items.enum) sale de packages/core/src/rules/codigos.ts; scripts/package-isolated.js la estampa al generar el .vsix y borra esta nota.",
   "publisher": "jmcruz-uma-etsit",
   "icon": "icon.png",
   "engines": {
@@ -24,11 +25,25 @@
         "command": "sclinter.revisarAhora",
         "title": "sclinter: revisar este fichero ahora"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "sclinter",
+      "properties": {
+        "sclinter.reglasDesactivadas": {
+          "type": "array",
+          "default": [],
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Reglas que no se aplican, por su código (por ejemplo, `SC41`). Si la lista está vacía, se aplican todas."
+        }
+      }
+    }
   },
   "scripts": {
     "build": "tsc -p ./",
-    "clean": "rm -rf out src/checkers src/rules assets",
+    "clean": "rm -rf out src/checkers src/rules src/version.ts assets",
     "package": "node scripts/package-isolated.js"
   },
   "dependencies": {

@@ -3,6 +3,23 @@ import { RULES } from "./index";
 import { codigoDe } from "./codigos";
 import { VERSION } from "../version";
 
+/** Opciones comunes a buildReport y buildRangedReport.
+ *  - `isC`: el fichero es C (extensión `.c`); se omiten las reglas exclusivas
+ *    de C++.
+ *  - `desactivadas`: códigos de regla (`SC41`) que no se aplican. Las reglas
+ *    desactivadas no llegan a ejecutarse. La validación de los códigos la hace
+ *    quien llama (CLI o extensión); aquí un código desconocido no tiene efecto. */
+export interface OpcionesDeInforme {
+  isC?: boolean;
+  desactivadas?: readonly string[];
+}
+
+/** Las reglas que se aplican con estas opciones. */
+function reglasAplicables(opts: OpcionesDeInforme) {
+  const fuera = new Set(opts.desactivadas ?? []);
+  return RULES.filter((r) => !(opts.isC && r.cppOnly) && !fuera.has(codigoDe(r.id)));
+}
+
 export interface ReportFinding {
   ruleId: string;
   codigo: string;
@@ -15,10 +32,10 @@ export function buildReport(
   code: string,
   tree: Parser.Tree,
   language: Parser.Language,
-  opts: { isC?: boolean } = {}
+  opts: OpcionesDeInforme = {}
 ): ReportFinding[] {
   const findings: ReportFinding[] = [];
-  const rules = opts.isC ? RULES.filter((r) => !r.cppOnly) : RULES;
+  const rules = reglasAplicables(opts);
 
   for (const rule of rules) {
     for (const f of rule.run(tree, language)) {
@@ -53,10 +70,10 @@ export interface RangedFinding {
 export function buildRangedReport(
   tree: Parser.Tree,
   language: Parser.Language,
-  opts: { isC?: boolean } = {}
+  opts: OpcionesDeInforme = {}
 ): RangedFinding[] {
   const findings: RangedFinding[] = [];
-  const rules = opts.isC ? RULES.filter((r) => !r.cppOnly) : RULES;
+  const rules = reglasAplicables(opts);
 
   for (const rule of rules) {
     for (const f of rule.run(tree, language)) {
@@ -74,9 +91,27 @@ export function buildRangedReport(
   return findings;
 }
 
-export function formatReport(fileName: string, findings: ReportFinding[]): string {
+/** «SC20», «SC20 y SC41», «SC03, SC20 y SC41». */
+function enumeracion(codigos: readonly string[]): string {
+  if (codigos.length <= 1) return codigos.join("");
+  return `${codigos.slice(0, -1).join(", ")} y ${codigos[codigos.length - 1]}`;
+}
+
+export function formatReport(
+  fileName: string,
+  findings: ReportFinding[],
+  desactivadas: readonly string[] = []
+): string {
   const lines: string[] = [];
   lines.push(`=== sclinter ${VERSION} · informe sobre ${fileName} ===`);
+  if (desactivadas.length > 0) {
+    const lista = [...new Set(desactivadas)].sort();
+    lines.push(
+      lista.length === 1
+        ? `Este análisis no aplica la regla ${lista[0]}.`
+        : `Este análisis no aplica las reglas ${enumeracion(lista)}.`
+    );
+  }
   lines.push("");
 
   if (findings.length === 0) {
@@ -93,4 +128,19 @@ export function formatReport(fileName: string, findings: ReportFinding[]): strin
   }
 
   return lines.join("\n");
+}
+
+/** Informe de un fichero que no se ha podido leer. Lleva la misma cabecera que
+ * los demás, para que quien recorra la salida (una persona o un programa)
+ * encuentre un informe por cada fichero pedido, y un pie propio que no puede
+ * confundirse con «Ningún aviso». */
+export function formatInformeIlegible(fileName: string, rutaDada: string): string {
+  return [
+    `=== sclinter ${VERSION} · informe sobre ${fileName} ===`,
+    "",
+    `No se puede leer el fichero «${rutaDada}». Puede que no exista o que no tengas`,
+    "permiso para leerlo.",
+    "",
+    "Fichero sin analizar.",
+  ].join("\n");
 }

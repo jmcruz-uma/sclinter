@@ -2,5 +2,6 @@
 // la extensión de VS Code consumen la herramienta a través de este
 // fichero — no importan directamente de src/checkers/ ni src/rules/.
 export { VERSION } from "./version";
+export { CODIGOS, FAMILIAS, familiaDe, codigosValidos } from "./rules/codigos";
 export { Rule, RULES } from "./rules/index";
-export { ReportFinding, RangedFinding, buildReport, buildRangedReport, formatReport } from "./rules/report";
+export { ReportFinding, RangedFinding, OpcionesDeInforme, buildReport, buildRangedReport, formatReport, formatInformeIlegible } from "./rules/report";

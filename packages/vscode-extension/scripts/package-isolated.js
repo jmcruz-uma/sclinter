@@ -73,8 +73,25 @@ const manifiestoPath = path.join(STAGING, "package.json");
 const manifiesto = JSON.parse(fs.readFileSync(manifiestoPath, "utf8"));
 manifiesto.version = coincidencia[1];
 delete manifiesto["//version"];
+
+// La lista de códigos válidos del ajuste de reglas desactivadas también sale
+// de core, igual que la versión: se toma de la tabla de códigos ya compilada
+// (package:extension compila core antes de llegar aquí). Junto a cada código
+// solo se muestra su familia, que no revela lo que calla una regla de nivel 2.
+const codigosCompilados = path.join(CORE_DIR, "out", "rules", "codigos.js");
+if (!fs.existsSync(codigosCompilados)) {
+  console.error(`No existe ${codigosCompilados}: ejecuta antes \`npm run build:core\`.`);
+  process.exit(1);
+}
+const { codigosValidos, familiaDe } = require(codigosCompilados);
+const codigos = codigosValidos();
+const ajuste = manifiesto.contributes.configuration.properties["sclinter.reglasDesactivadas"];
+ajuste.items.enum = codigos;
+ajuste.items.enumDescriptions = codigos.map((c) => familiaDe(c));
+delete manifiesto["//reglasDesactivadas"];
 fs.writeFileSync(manifiestoPath, JSON.stringify(manifiesto, null, 2) + "\n");
 console.log("Versión estampada en el manifiesto:", coincidencia[1]);
+console.log("Códigos estampados en el ajuste de reglas desactivadas:", codigos.length);
 fs.mkdirSync(path.join(STAGING, "assets"), { recursive: true });
 fs.copyFileSync(
   path.join(CORE_DIR, "assets", "tree-sitter-cpp.wasm"),

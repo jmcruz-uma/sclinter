@@ -21,7 +21,11 @@ pasar por alto un fallo. Tómalo como una ayuda, no como una garantía.
 
 ## Instalación
 
-Desde el `.vsix`:
+Desde VS Code, selecciona:
+
+- `Extensiones` → menú `...` → `Instalar desde VSIX...`
+
+Desde la Terminal, ejecuta:
 
 ```
 code --install-extension sclinter-X.Y.Z.vsix
@@ -29,4 +33,10 @@ code --install-extension sclinter-X.Y.Z.vsix
 
 (`X.Y.Z` es la versión del fichero que hayas descargado.)
 
-O desde VS Code: `Extensiones` → menú `...` → `Instalar desde VSIX...`.
+## Desactivar reglas
+
+Si no quieres que se aplique alguna regla, añade su código en los ajustes de
+VS Code: `Archivo` → `Preferencias` → `Configuración`, busca «sclinter» y, en
+**Reglas desactivadas**, pulsa `Añadir elemento` y elige el código de la lista
+(por ejemplo, `SC41`). Si la lista está vacía, se aplican todas las reglas. Los
+ficheros abiertos se revisan de nuevo en cuanto cambias el ajuste.

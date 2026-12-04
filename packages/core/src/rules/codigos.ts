@@ -84,6 +84,30 @@ export const CODIGOS: Record<string, string> = {
   "pipe-uso-antes-de-crear": "SC61",
 };
 
+/** Nombre de cada familia de códigos, por su decena (`SC0x`, `SC1x`...). Es lo
+ * único que se muestra junto a cada código en la lista de reglas desactivables
+ * de la extensión: el nombre de la familia no revela lo que una regla de nivel 2
+ * calla, y el identificador interno sí lo haría. */
+export const FAMILIAS: Record<string, string> = {
+  "0": "Orden de bytes y conversiones",
+  "1": "Montaje y extracción de PDU",
+  "2": "Contenedores de C++ y .data()",
+  "3": "sizeof, punteros y argv",
+  "4": "Sockets y descriptores",
+  "5": "Procesos y señales",
+  "6": "Tuberías",
+};
+
+/** Familia de un código (`SC41` → «Sockets y descriptores»). */
+export function familiaDe(codigo: string): string {
+  return FAMILIAS[codigo.charAt(2)] ?? "";
+}
+
+/** Todos los códigos de regla, ordenados. */
+export function codigosValidos(): string[] {
+  return Object.values(CODIGOS).sort();
+}
+
 /** El código de una regla. Si faltara —regla nueva sin código asignado— se
  * devuelve el identificador interno: es preferible un aviso feo a un aviso
  * mudo, y se ve enseguida que falta añadirla a la tabla. */

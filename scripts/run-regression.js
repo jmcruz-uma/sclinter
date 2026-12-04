@@ -57,8 +57,37 @@ function erroresDeVersion() {
   return errores;
 }
 
-const errores = erroresDeVersion();
-for (const e of errores) console.log(`FALLO versión: ${e}`);
+// La opción --desactivar: con SC41 desactivada, sample14 (que tiene avisos de
+// SC41) no debe dar ninguno, el informe debe decirlo y el resto de avisos debe
+// quedar igual; un código que no existe debe terminar con error.
+function erroresDeDesactivar() {
+  const errores = [];
+  const muestra = path.join(TEST_DIR, "sample14.cpp");
+  const avisos = (salida) => salida.split("\n").filter((l) => l.startsWith("  [línea"));
+  const completo = avisos(execFileSync("node", [CLI_BIN, muestra]).toString());
+  const salida = execFileSync("node", [CLI_BIN, "--desactivar", "SC41", muestra]).toString();
+  const sinSC41 = avisos(salida);
+  if (!completo.some((l) => l.includes("(SC41)"))) {
+    errores.push("sample14.cpp ya no da avisos de SC41: la prueba de --desactivar no comprueba nada.");
+  }
+  if (sinSC41.some((l) => l.includes("(SC41)"))) errores.push("--desactivar SC41 no quita los avisos de SC41.");
+  if (sinSC41.join("\n") !== completo.filter((l) => !l.includes("(SC41)")).join("\n")) {
+    errores.push("--desactivar SC41 cambia también avisos de otras reglas.");
+  }
+  if (!salida.includes("Este análisis no aplica la regla SC41.")) {
+    errores.push("El informe no indica que SC41 está desactivada.");
+  }
+  try {
+    execFileSync("node", [CLI_BIN, "--desactivar", "SC99", muestra], { stdio: "pipe" });
+    errores.push("--desactivar SC99 no termina con error.");
+  } catch {
+    // Lo esperado: el código SC99 no existe.
+  }
+  return errores;
+}
+
+const errores = [...erroresDeVersion(), ...erroresDeDesactivar()];
+for (const e of errores) console.log(`FALLO: ${e}`);
 
 let fallos = 0;
 for (const f of archivos) {
@@ -73,5 +102,5 @@ for (const f of archivos) {
 }
 
 console.log(`\n${archivos.length - fallos}/${archivos.length} ficheros ejecutados sin errores.`);
-if (errores.length > 0) console.log(`${errores.length} fallo(s) de coherencia de la versión.`);
+if (errores.length > 0) console.log(`${errores.length} fallo(s) en las comprobaciones de versión y de --desactivar.`);
 if (fallos > 0 || errores.length > 0) process.exit(1);
