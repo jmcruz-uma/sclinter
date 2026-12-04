@@ -32,7 +32,7 @@ reglas que se añadan en el futuro. Así, `SC5x` significa siempre «procesos».
 | [`SC20`–`SC29`](#sc20) | Contenedores de C++ y `.data()` | 8 |
 | [`SC30`–`SC39`](#sc30) | `sizeof`, punteros y `argv` | 5 |
 | [`SC40`–`SC49`](#sc40) | Sockets y descriptores | 4 |
-| [`SC50`–`SC59`](#sc50) | Procesos y señales | 5 |
+| [`SC50`–`SC59`](#sc50) | Procesos y señales | 6 |
 | [`SC60`–`SC69`](#sc60) | Tuberías | 2 |
 
 
@@ -135,6 +135,7 @@ datos**. En la literatura se llaman *socket de escucha* (*listening socket*) y
 | **SC52** | `fork()` ocurre antes del primer `accept()` en la misma función (solo si hay algún `accept()` presente). |
 | **SC53** | `errno = X` (asignación) dentro de la **guarda** de un `if`/`for`/`while`/`do-while` o de una **operación booleana** (`&&`, `\|\|`, `!`) — se quería `errno == X`. La condición no compara: toma el valor asignado (una constante de error no es cero → siempre cierta) y además pisa el errno real. Caso típico: `do{...}while((r<0) && (errno = EINTR));`. Asignar a `errno` **fuera** de una guarda es legítimo y no se marca (`errno = 0;` antes de una llamada, `errno = ETIMEDOUT;` para señalizar un error). |
 | **SC54** | Argumentos de `kill()`/`signal()` en el orden equivocado (pid↔señal, o señal↔manejador). |
+| **SC55** | `poll()` o `select()` cuya interrupción por una señal no se trata, en un fichero que instala alguna manejadora (`signal()` o `sigaction()`; `SIG_IGN` y `SIG_DFL` no cuentan). Con una manejadora, estas llamadas vuelven con -1 y `EINTR` cada vez que se ejecuta, aunque se instale con `SA_RESTART`. Se considera tratada si se comprueban las dos cosas (resultado -1 y `errno == EINTR`) y entonces se vuelve a llamar, hay un `continue` en el bucle de la llamada o se retorna de una función que no sea `main`; también si, dentro de un bucle, solo se procesa cuando no hay interrupción (forma negada). De concepto: el mensaje nombra `EINTR` sin dar la solución. *"poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta."* |
 
 
 <a id="sc60"></a>

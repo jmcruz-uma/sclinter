@@ -22,6 +22,7 @@ import { findPipeExtremosInvertidosIssues } from "../checkers/pipeExtremosInvert
 import { findIoContainerAddressIssues } from "../checkers/ioContainerAddress";
 import { findIoArrayAddressStyleIssues } from "../checkers/ioArrayAddressStyle";
 import { findReadDesdeTecladoIssues } from "../checkers/readDesdeTeclado";
+import { findPollSinTratarEintrIssues } from "../checkers/pollSinTratarEintr";
 import { findReadNEnTecladoIssues } from "../checkers/readNEnTeclado";
 import { findIoStringDataProhibitedIssues } from "../checkers/ioStringDataProhibited";
 import { findByteswapUsoLocalIncorrectoIssues } from "../checkers/byteswapUsoLocalIncorrecto";
@@ -299,5 +300,11 @@ export const RULES: Rule[] = [
     titulo: "memcpy(buffer_recibido, &campo, n) — argumentos invertidos al extraer: machaca los datos recibidos y el campo se queda sin valor",
     resumen: "Argumentos de memcpy invertidos al extraer un campo de un mensaje",
     run: findMemcpyInvertidoAlExtraerIssues,
+  },
+  {
+    id: "poll-sin-tratar-eintr",
+    titulo: "poll()/select() en una función que no trata EINTR, en un fichero que instala manejadoras de señal (concepto, el mensaje nombra EINTR sin dar la solución)",
+    resumen: "poll() o select() no tratan su interrupción por señales",
+    run: findPollSinTratarEintrIssues,
   },
 ];

@@ -78,6 +78,7 @@ export const CODIGOS: Record<string, string> = {
   "fork-antes-de-accept": "SC52",
   "errno-asignacion-en-vez-de-comparacion": "SC53",
   "signal-kill-args-invertidos": "SC54",
+  "poll-sin-tratar-eintr": "SC55",
 
   // SC60–SC69 · Tuberías
   "pipe-extremos-invertidos": "SC60",
