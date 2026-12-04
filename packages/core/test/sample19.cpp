@@ -23,6 +23,33 @@ void bug_comparacion_htonl(uint32_t n) {
     n == htonl(n);
 }
 
+struct cabecera {
+    uint16_t tipo;
+    uint16_t longitud;
+};
+
+// El destino es un campo de estructura. Debe avisar.
+void bug_comparacion_campo(cabecera& c) {
+    c.longitud == htons(c.longitud);
+}
+
+// El destino es un campo a través de un puntero. Debe avisar.
+void bug_comparacion_campo_puntero(cabecera* c) {
+    c->tipo == htons(c->tipo);
+}
+
+// El destino es un elemento de array. Debe avisar.
+void bug_comparacion_elemento(uint16_t* v, int i) {
+    v[i] == htons(v[i]);
+}
+
+// Control: la comparación forma parte de una condición, así que sí tiene
+// efecto. No debe avisar.
+bool bien_comparacion_en_condicion(cabecera& c) {
+    if (c.longitud == htons(c.longitud)) return true;
+    return false;
+}
+
 // --- C: struct propio con std::string, serializado con & ---
 
 struct mensaje_enviar {

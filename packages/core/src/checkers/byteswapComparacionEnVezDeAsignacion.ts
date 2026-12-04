@@ -7,6 +7,10 @@ import Parser from "web-tree-sitter";
 // usada como sentencia completa no tiene ningún efecto observable
 // (mismo aviso que -Wunused-value del compilador daría en general, pero
 // aquí el mensaje es específico y mucho más orientador que el genérico).
+//
+// El destino de la comparación puede ser una variable (`n`), un campo de
+// estructura (`dir.sin_port`, `p->tipo`) o un elemento de array (`v[i]`):
+// en todos los casos la comparación suelta se descarta igual.
 
 export interface Finding {
   startIndex: number;
@@ -15,6 +19,7 @@ export interface Finding {
 }
 
 const SWAP_FUNCS = ["htons", "ntohs", "htonl", "ntohl", "byteswap"];
+const DESTINOS = ["identifier", "field_expression", "subscript_expression"];
 
 export function findByteswapComparacionEnVezDeAsignacionIssues(
   tree: Parser.Tree,
@@ -34,7 +39,7 @@ export function findByteswapComparacionEnVezDeAsignacionIssues(
             [left, right],
             [right, left],
           ] as const) {
-            if (target?.type !== "identifier") continue;
+            if (!target || !DESTINOS.includes(target.type)) continue;
             if (other?.type !== "call_expression") continue;
             const func = other.childForFieldName("function");
             const bare = func?.text.replace(/^.*::/, "");
