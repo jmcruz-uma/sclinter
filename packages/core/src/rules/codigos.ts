@@ -84,10 +84,8 @@ export const CODIGOS: Record<string, string> = {
   "pipe-uso-antes-de-crear": "SC61",
 };
 
-/** Nombre de cada familia de códigos, por su decena (`SC0x`, `SC1x`...). Es lo
- * único que se muestra junto a cada código en la lista de reglas desactivables
- * de la extensión: el nombre de la familia no revela lo que una regla de nivel 2
- * calla, y el identificador interno sí lo haría. */
+/** Nombre de cada familia de códigos, por su decena (`SC0x`, `SC1x`...). Agrupa
+ * las reglas en el listado del --help del CLI. */
 export const FAMILIAS: Record<string, string> = {
   "0": "Orden de bytes y conversiones",
   "1": "Montaje y extracción de PDU",

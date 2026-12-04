@@ -86,7 +86,25 @@ function erroresDeDesactivar() {
   return errores;
 }
 
-const errores = [...erroresDeVersion(), ...erroresDeDesactivar()];
+// Cada regla tiene su resumen público (el que listan el --help y la extensión),
+// y cada código de la tabla corresponde a una regla.
+function erroresDeResumenes() {
+  const core = require(path.join(__dirname, "..", "packages", "core", "out", "index.js"));
+  const errores = [];
+  const catalogo = core.catalogoPublico();
+  for (const { codigo, resumen } of catalogo) {
+    if (!/^SC\d{2}$/.test(codigo)) errores.push(`La regla ${codigo} no tiene código en la tabla de códigos.`);
+    if (!resumen || !resumen.trim()) errores.push(`La regla ${codigo} no tiene resumen.`);
+    else if (resumen.length > 75) errores.push(`El resumen de ${codigo} pasa de 75 caracteres.`);
+  }
+  const conRegla = new Set(catalogo.map((r) => r.codigo));
+  for (const codigo of core.codigosValidos()) {
+    if (!conRegla.has(codigo)) errores.push(`El código ${codigo} de la tabla no corresponde a ninguna regla.`);
+  }
+  return errores;
+}
+
+const errores = [...erroresDeVersion(), ...erroresDeDesactivar(), ...erroresDeResumenes()];
 for (const e of errores) console.log(`FALLO: ${e}`);
 
 let fallos = 0;
@@ -102,5 +120,5 @@ for (const f of archivos) {
 }
 
 console.log(`\n${archivos.length - fallos}/${archivos.length} ficheros ejecutados sin errores.`);
-if (errores.length > 0) console.log(`${errores.length} fallo(s) en las comprobaciones de versión y de --desactivar.`);
+if (errores.length > 0) console.log(`${errores.length} fallo(s) en las comprobaciones de versión, --desactivar y resúmenes.`);
 if (fallos > 0 || errores.length > 0) process.exit(1);

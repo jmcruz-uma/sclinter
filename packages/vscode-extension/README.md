@@ -38,5 +38,5 @@ code --install-extension sclinter-X.Y.Z.vsix
 Si no quieres que se aplique alguna regla, añade su código en los ajustes de
 VS Code: `Archivo` → `Preferencias` → `Configuración`, busca «sclinter» y, en
 **Reglas desactivadas**, pulsa `Añadir elemento` y elige el código de la lista
-(por ejemplo, `SC41`). Si la lista está vacía, se aplican todas las reglas. Los
+(por ejemplo, `SC41`); junto a cada código verás qué vigila esa regla. Si la lista está vacía, se aplican todas las reglas. Los
 ficheros abiertos se revisan de nuevo en cuanto cambias el ajuste.

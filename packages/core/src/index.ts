@@ -4,4 +4,5 @@
 export { VERSION } from "./version";
 export { CODIGOS, FAMILIAS, familiaDe, codigosValidos } from "./rules/codigos";
 export { Rule, RULES } from "./rules/index";
+export { EntradaDelCatalogo, catalogoPublico } from "./rules/catalogo";
 export { ReportFinding, RangedFinding, OpcionesDeInforme, buildReport, buildRangedReport, formatReport, formatInformeIlegible } from "./rules/report";

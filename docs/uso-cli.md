@@ -46,7 +46,8 @@ sclinter ejercicio1.cpp ejercicio2.cpp ejercicio3.c
 sclinter *.cpp
 ```
 
-`sclinter --version` muestra la versión, y `sclinter --help`, una ayuda breve.
+`sclinter --version` muestra la versión, y `sclinter --help`, una ayuda breve
+con el listado de todas las reglas y su código.
 
 ## Desactivar reglas
 

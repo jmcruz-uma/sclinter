@@ -74,20 +74,20 @@ const manifiesto = JSON.parse(fs.readFileSync(manifiestoPath, "utf8"));
 manifiesto.version = coincidencia[1];
 delete manifiesto["//version"];
 
-// La lista de códigos válidos del ajuste de reglas desactivadas también sale
-// de core, igual que la versión: se toma de la tabla de códigos ya compilada
+// La lista de reglas del ajuste de reglas desactivadas también sale de core,
+// igual que la versión: se toma del catálogo público ya compilado
 // (package:extension compila core antes de llegar aquí). Junto a cada código
-// solo se muestra su familia, que no revela lo que calla una regla de nivel 2.
-const codigosCompilados = path.join(CORE_DIR, "out", "rules", "codigos.js");
-if (!fs.existsSync(codigosCompilados)) {
-  console.error(`No existe ${codigosCompilados}: ejecuta antes \`npm run build:core\`.`);
+// se muestra su resumen, el mismo que lista el --help del CLI.
+const catalogoCompilado = path.join(CORE_DIR, "out", "rules", "catalogo.js");
+if (!fs.existsSync(catalogoCompilado)) {
+  console.error(`No existe ${catalogoCompilado}: ejecuta antes \`npm run build:core\`.`);
   process.exit(1);
 }
-const { codigosValidos, familiaDe } = require(codigosCompilados);
-const codigos = codigosValidos();
+const catalogo = require(catalogoCompilado).catalogoPublico();
+const codigos = catalogo.map((r) => r.codigo);
 const ajuste = manifiesto.contributes.configuration.properties["sclinter.reglasDesactivadas"];
 ajuste.items.enum = codigos;
-ajuste.items.enumDescriptions = codigos.map((c) => familiaDe(c));
+ajuste.items.enumDescriptions = catalogo.map((r) => r.resumen);
 delete manifiesto["//reglasDesactivadas"];
 fs.writeFileSync(manifiestoPath, JSON.stringify(manifiesto, null, 2) + "\n");
 console.log("Versión estampada en el manifiesto:", coincidencia[1]);

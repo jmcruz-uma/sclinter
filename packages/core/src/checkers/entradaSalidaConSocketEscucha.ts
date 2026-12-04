@@ -113,8 +113,8 @@ export function findEntradaSalidaConSocketEscuchaIssues(
                     startIndex: first.startIndex,
                     endIndex: first.endIndex,
                     message:
-                      `${first.text}${nota} es el socket que espera conexiones, no el que habla con un ` +
-                      `cliente concreto. Revisa qué descriptor le corresponde a ${bare}() aquí.`,
+                      `${first.text}${nota} es el socket de conexión, no el socket de datos que habla ` +
+                      `con un cliente concreto. Revisa qué descriptor le corresponde a ${bare}() aquí.`,
                   });
                 }
               }
@@ -132,9 +132,9 @@ export function findEntradaSalidaConSocketEscuchaIssues(
                     startIndex: arg.startIndex,
                     endIndex: arg.endIndex,
                     message:
-                      `${arg.text}${nota} es el socket que espera conexiones. No es normal ` +
+                      `${arg.text}${nota} es el socket de conexión. No es normal ` +
                       `pasarle este descriptor a funciones propias como ${bare}(). Si ` +
-                      `necesitas hablar con el cliente, pásale el socket que devolvió ` +
+                      `necesitas hablar con el cliente, pásale el socket de datos que devolvió ` +
                       `accept().`,
                   });
                 }

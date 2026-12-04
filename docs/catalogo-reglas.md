@@ -109,9 +109,14 @@ Medidas que no miden lo que uno cree.
 
 Qué descriptor toca en cada momento, y de dónde se lee.
 
+En la asignatura, el socket que se pasa a `accept()` se llama **socket de
+conexión**, y el que `accept()` devuelve para hablar con un cliente, **socket de
+datos**. En la literatura se llaman *socket de escucha* (*listening socket*) y
+*socket conectado* (*connected socket*).
+
 | Código | Qué detecta |
 |---|---|
-| **SC40** | **Modo 1**: `read`/`read_n`/`write`/`write_n`/`send`/`recv` sobre el mismo descriptor que se pasó a `accept()` (el socket de escucha), en vez del que `accept()` devuelve. *"\<X\> es el socket que espera conexiones, no el que habla con un cliente concreto..."* **Modo 2**: pasar ese descriptor (o un alias suyo) como argumento a una función **definida por el estudiante en el mismo fichero**, después del `accept()` — se considera un error siempre, sin importar qué haga esa función por dentro. Las funciones de biblioteca (`close`, `poll`, `setsockopt`...) quedan excluidas. **Rastrea alias** dentro de la función en los dos modos (`int aux = sd; read(aux, ...)`). |
+| **SC40** | **Modo 1**: `read`/`read_n`/`write`/`write_n`/`send`/`recv` sobre el mismo descriptor que se pasó a `accept()` (el socket de conexión), en vez del que `accept()` devuelve (el socket de datos). *"\<X\> es el socket de conexión, no el socket de datos que habla con un cliente concreto..."* **Modo 2**: pasar ese descriptor (o un alias suyo) como argumento a una función **definida por el estudiante en el mismo fichero**, después del `accept()` — se considera un error siempre, sin importar qué haga esa función por dentro. Las funciones de biblioteca (`close`, `poll`, `setsockopt`...) quedan excluidas. **Rastrea alias** dentro de la función en los dos modos (`int aux = sd; read(aux, ...)`). |
 | **SC41** | `read(0/STDIN_FILENO, ...)` — se desaconseja siempre; la entrada por teclado se trata como secuencia de caracteres y se recomienda `std::getline()`. **Solo C++** — no se aplica a ficheros `.c`, donde `std::cin` no existe y `read()` ahí es correcto. |
 | **SC42** | `read_n(0/STDIN_FILENO, ...)` — exige un número exacto de bytes, no tiene sentido para entrada interactiva de longitud variable. **Se aplica igual a C y C++** (a diferencia de SC41). |
 | **SC43** | `accept()` sin un `listen()` previo, ni en la misma función ni dentro de una función propia llamada antes. **No avisa** si el socket es un parámetro de la función y el fichero tiene algún `listen()`. |

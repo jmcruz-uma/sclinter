@@ -4,7 +4,7 @@
   "description": "Chequea errores típicos en Software de Comunicaciones (ETSIT UMA). Avisa al abrir o guardar un fichero .cpp/.c",
   "version": "0.0.0",
   "//version": "La versión real se escribe solo en packages/core/src/version.ts; scripts/package-isolated.js la estampa aquí al generar el .vsix y borra esta nota.",
-  "//reglasDesactivadas": "La lista de códigos válidos del ajuste sclinter.reglasDesactivadas (items.enum) sale de packages/core/src/rules/codigos.ts; scripts/package-isolated.js la estampa al generar el .vsix y borra esta nota.",
+  "//reglasDesactivadas": "La lista de reglas del ajuste sclinter.reglasDesactivadas (items.enum e items.enumDescriptions) sale de packages/core/src/rules/catalogo.ts; scripts/package-isolated.js la estampa al generar el .vsix y borra esta nota.",
   "publisher": "jmcruz-uma-etsit",
   "icon": "icon.png",
   "engines": {

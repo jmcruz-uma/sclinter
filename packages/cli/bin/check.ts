@@ -1,13 +1,34 @@
 import Parser from "web-tree-sitter";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { VERSION, buildReport, codigosValidos, formatInformeIlegible, formatReport } from "@sclinter/core";
+import {
+  VERSION,
+  buildReport,
+  catalogoPublico,
+  codigosValidos,
+  formatInformeIlegible,
+  formatReport,
+} from "@sclinter/core";
 
 const USO = [
   "Uso: sclinter [--desactivar <códigos>] <fichero>...",
   "     sclinter --help",
   "     sclinter --version",
 ].join("\n");
+
+/** Las reglas agrupadas por familia, para el final de la ayuda. */
+function listadoDeReglas(): string[] {
+  const lineas = ["Reglas, por familias:"];
+  let familiaActual = "";
+  for (const { codigo, familia, resumen } of catalogoPublico()) {
+    if (familia !== familiaActual) {
+      lineas.push("", `  ${familia}`);
+      familiaActual = familia;
+    }
+    lineas.push(`    ${codigo}  ${resumen}`);
+  }
+  return lineas;
+}
 
 const AYUDA = [
   USO,
@@ -19,6 +40,8 @@ const AYUDA = [
   "Con --desactivar no se analizan las reglas indicadas, por su código y separadas",
   "por comas (por ejemplo, --desactivar SC41,SC20). Esta opción se puede repetir",
   "(--desactivar SC41 --desactivar SC20).",
+  "",
+  ...listadoDeReglas(),
 ].join("\n");
 
 /** Termina con un mensaje de error seguido del uso (código de salida 1). */
