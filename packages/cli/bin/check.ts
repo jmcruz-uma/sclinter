@@ -115,14 +115,16 @@ async function main() {
     try {
       code = fs.readFileSync(fichero, "utf8");
     } catch {
-      console.log(formatInformeIlegible(path.basename(fichero), fichero));
+      console.log(formatInformeIlegible(fichero, fichero));
       ilegibles++;
       return;
     }
     const tree = parser.parse(code);
     const isC = path.extname(fichero).toLowerCase() === ".c";
     const findings = buildReport(code, tree, Cpp, { isC, desactivadas });
-    console.log(formatReport(path.basename(fichero), findings, desactivadas));
+    // La cabecera nombra el fichero tal como se escribió en la orden, para
+    // que con varios ficheros cada informe se pueda atribuir sin ambigüedad.
+    console.log(formatReport(fichero, findings, desactivadas));
   });
   if (ilegibles > 0) process.exitCode = 1;
 }

@@ -1,36 +1,53 @@
 #!/bin/bash
-# Barrido de un corpus de exámenes: ejecuta el CLI sobre sus ficheros .c/.cpp
-# y emite el fichero de baseline. Tarda ~0,5 s por fichero (un proceso de Node
-# por fichero, cada uno carga el .wasm): ~2,5 min para el corpus por defecto.
+# Barrido de un conjunto de ficheros: ejecuta el CLI sobre todos los .c/.cpp
+# de las carpetas indicadas y escribe un fichero con todos los avisos, uno por
+# línea y agrupados por fichero, más una cabecera con la versión y el recuento
+# por regla. Analiza todos los ficheros en una sola orden del CLI, así que el
+# analizador se pone en marcha una sola vez.
 #
-#   ./scripts/barrido-corpus.sh salida.txt "nota de cabecera" [dir...]
+#   ./scripts/barrido-corpus.sh <salida.txt> <nota> <carpeta>...
 #
-# Sin directorios usa el corpus por defecto (Evaluacion + Evaluacion2, 286
-# ficheros), que es el que sigue el baseline de master.
+# La nota (puede ser "") queda en la cabecera del fichero de salida.
 #
-# Compara con: diff <(grep -v '^#' viejo.txt) <(grep -v '^#' nuevo.txt)
+# Dos barridos se comparan sin la cabecera:
+#   diff <(grep -v '^#' viejo.txt) <(grep -v '^#' nuevo.txt)
 set -u
 cd "$(dirname "$0")/.."
-SALIDA="${1:?uso: barrido-corpus.sh <salida.txt> [nota] [dir...]}"
-NOTA="${2:-}"
-shift 2 2>/dev/null || shift $#
-if [ $# -eq 0 ]; then
-  set -- /home/alumno/tmp/Evaluacion /home/alumno/tmp/Evaluacion2
+if [ $# -lt 3 ]; then
+  echo "Uso: scripts/barrido-corpus.sh <salida.txt> <nota> <carpeta>..." >&2
+  exit 1
 fi
+SALIDA="$1"
+NOTA="$2"
+shift 2
 CORPUS="$*"
-COMMIT=$(git rev-parse --short HEAD)
-COMMIT_LARGO=$(git rev-parse HEAD)
+# Fuera de un clon de git no hay commit; la versión sale igualmente del CLI.
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "desconocido")
+COMMIT_LARGO=$(git rev-parse HEAD 2>/dev/null || echo "desconocido")
 VERSION_SCLINTER=$(node packages/cli/out/bin/check.js --version)
 TMP=$(mktemp)
 
-find "$@" \( -name '*.c' -o -name '*.cpp' \) | sort | while read -r f; do
-  echo "### $f"
-  node packages/cli/out/bin/check.js "$f" 2>/dev/null | grep '^  \[línea'
-done > "$TMP"
+# Todos los ficheros en una sola orden: el analizador se pone en marcha una
+# vez. La cabecera de cada informe nombra el fichero tal como se pasó, y se
+# convierte en la línea "### ruta" del baseline.
+mapfile -t FICHEROS < <(find "$@" \( -name '*.c' -o -name '*.cpp' \) | sort)
+if [ "${#FICHEROS[@]}" -eq 0 ]; then
+  echo "No hay ficheros .c/.cpp en: $CORPUS" >&2; exit 1
+fi
+node packages/cli/out/bin/check.js "${FICHEROS[@]}" 2>/dev/null \
+  | sed -n -e 's/^=== sclinter [^ ]* · informe sobre \(.*\) ===$/### \1/p' -e '/^  \[línea/p' > "$TMP"
+
+# Si la herramienta fallara a mitad, faltarían informes y el baseline estaría
+# incompleto sin que se notara: se exige un informe por fichero.
+INFORMES=$(grep -c '^### ' "$TMP")
+if [ "$INFORMES" -ne "${#FICHEROS[@]}" ]; then
+  echo "Error: ${#FICHEROS[@]} ficheros pero $INFORMES informes; el baseline no se escribe." >&2
+  rm -f "$TMP"; exit 1
+fi
 
 TOTAL=$(grep -c '^  \[línea' "$TMP")
 {
-  echo "# Baseline de avisos de sclinter sobre el corpus de exámenes"
+  echo "# Avisos de sclinter sobre un conjunto de ficheros"
   echo "#"
   echo "# Generado: $(date +%Y-%m-%d)"
   echo "# Commit:   $COMMIT ($COMMIT_LARGO)"
