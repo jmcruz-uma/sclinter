@@ -99,6 +99,64 @@ void puntero_que_avanza(std::array<uint8_t, 8> buffer, uint16_t a, uint16_t b) {
     std::memcpy(ptr, &b, 2);
 }
 
+// Ramas excluyentes del mismo if/else (else if, o un if anidado dentro del
+// else): los dos memcpy nunca se ejecutan en la misma pasada. Cada rama
+// declara su propio offset y lo avanza; antes, ese avance se veía entre las
+// dos llamadas y la regla daba por hecho que eran dos campos distintos.
+// (Patrón de un caso observado.)
+void ramas_excluyentes_offset_propio(const std::array<uint8_t, 6> &mensaje, uint8_t tipo) {
+    uint8_t id_slot;
+    if (tipo == 1) {
+        size_t off = 1;
+        std::memcpy(&id_slot, mensaje.data() + off, 1);
+        off += 1;
+    } else {
+        if (tipo == 2) {
+            size_t off = 1;
+            std::memcpy(&id_slot, mensaje.data() + off, 1);
+            off += 1;
+        }
+    }
+    (void)id_slot;
+}
+
+// Lo mismo con un offset compartido que la primera rama avanza, en una
+// cadena de tres ramas; la tercera extrae además desde otra posición.
+// (Patrón de un caso observado.)
+void ramas_excluyentes_offset_compartido(const std::array<uint8_t, 6> &mensaje) {
+    size_t desplazo = 0;
+    uint8_t tipo, id_slot;
+    uint32_t info;
+    std::memcpy(&tipo, mensaje.data() + desplazo, 1);
+    desplazo += 1;
+    if (tipo == 1) {
+        std::memcpy(&id_slot, mensaje.data() + desplazo, 1);
+        desplazo += 1;
+    } else if (tipo == 2) {
+        std::memcpy(&id_slot, mensaje.data() + desplazo, 1);
+        desplazo += 1;
+        std::memcpy(&info, mensaje.data() + desplazo, 4);
+    } else {
+        std::memcpy(&id_slot, mensaje.data() + 5, 1);
+    }
+    (void)id_slot;
+    (void)info;
+}
+
+// Variante buffer: cada rama escribe un tipo distinto en la misma posición
+// de la PDU, y el siguiente campo va después del if, ya desplazado.
+void ramas_excluyentes_construccion(int sd, bool suscribir, uint8_t id) {
+    const uint8_t SUB = 1, UNSUB = 2;
+    std::array<uint8_t, 2> pdu;
+    if (suscribir) {
+        std::memcpy(pdu.data(), &SUB, 1);
+    } else {
+        std::memcpy(pdu.data(), &UNSUB, 1);
+    }
+    std::memcpy(pdu.data() + 1, &id, 1);
+    write_n(sd, pdu.data(), pdu.size());
+}
+
 // ============================================================
 // Deben AVISAR — controles de que el bug real sigue cazándose
 // ============================================================
@@ -143,6 +201,32 @@ void mismo_destino_escrito_de_cuatro_formas(const uint8_t *origen) {
     std::memcpy(static_cast<void *>(&pdu), origen + 8, 4);
     std::memcpy(std::addressof(pdu), origen + 12, 4);
     (void)pdu;
+}
+
+// RAMAS EXCLUYENTES, control 1: la exclusión solo vale entre ramas hermanas.
+// Un memcpy antes del if y otro dentro de una de sus ramas sí se ejecutan
+// los dos, y el segundo pisa al primero.
+void antes_del_if_y_dentro_de_una_rama(const uint8_t *almacen, bool c) {
+    uint16_t ack;
+    std::memcpy(&ack, almacen + 1, 2);
+    if (c) {
+        std::memcpy(&ack, almacen + 3, 2);
+    } else {
+        ack = 0;
+    }
+    (void)ack;
+}
+
+// RAMAS EXCLUYENTES, control 2: los dos memcpy de dentro del if/else no se
+// comparan entre sí, pero el que viene después del if completo se compara
+// con el último de dentro y lo pisa. Un solo aviso, en el de después.
+void dentro_de_una_rama_y_despues_del_if(std::array<uint8_t, 6> buffer, uint8_t id, uint32_t info, bool c) {
+    if (c) {
+        std::memcpy(buffer.data() + 1, &id, 1);
+    } else {
+        std::memcpy(buffer.data() + 1, &info, 4);
+    }
+    std::memcpy(buffer.data() + 1, &id, 1);
 }
 
 int main() {

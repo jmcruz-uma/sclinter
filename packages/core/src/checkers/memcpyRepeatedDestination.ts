@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente } from "./scopeResolution";
 import { ESCRITURAS } from "./funcionesDeES";
+import { ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
 
 // Regla: si dentro de la misma función hay dos (o más) llamadas a memcpy
 // que escriben en el mismo destino, sin que la expresión cambie con
@@ -111,6 +112,17 @@ import { ESCRITURAS } from "./funcionesDeES";
 // mensaje propio, que además puede afirmar "del mismo buffer" sin riesgo
 // porque la excepción de la CORRECCIÓN 7 ya se ha llevado por delante los
 // casos de buffers distintos.
+//
+// CORRECCIÓN 9 (ramas excluyentes): dos memcpy en ramas distintas del mismo
+// if/else (incluidas las cadenas else-if y un if anidado dentro del else)
+// nunca se ejecutan en la misma pasada, así que ninguno puede pisar al otro.
+// La CORRECCIÓN 6 no bastaba para este patrón: si la primera rama avanza el
+// offset del origen (`desplazo += 1`) antes de terminar, la comprobación de
+// reasignación, que es léxica, lo ve entre las dos llamadas y concluye que
+// son dos campos distintos. Ahora cada memcpy se compara con el último
+// memcpy anterior al mismo destino que NO esté en una rama hermana. La
+// comprobación es léxica (ver ramasExcluyentes.ts): un memcpy que viene
+// después del if completo se sigue comparando con los de dentro.
 
 export interface Finding {
   startIndex: number;
@@ -373,6 +385,7 @@ export function findRepeatedDestinationIssues(
     dstNode: Parser.SyntaxNode;
     srcText: string;
     srcNode: Parser.SyntaxNode;
+    callNode: Parser.SyntaxNode;
     callStart: number;
   }
 
@@ -395,6 +408,7 @@ export function findRepeatedDestinationIssues(
       dstNode: arg0,
       srcText: textoNormalizado(arg1),
       srcNode: arg1,
+      callNode,
       callStart: callNode.startIndex,
     });
   }
@@ -411,12 +425,19 @@ export function findRepeatedDestinationIssues(
 
   for (const list of byFunction.values()) {
     list.sort((a, b) => a.callStart - b.callStart);
-    const seen = new Map<string, Call>(); // dstText -> última aparición relevante
+    // dstText -> apariciones de referencia, en orden. Se compara con la
+    // última que no esté en una rama hermana del mismo if/else (CORRECCIÓN 9).
+    const seen = new Map<string, Call[]>();
 
     for (const c of list) {
-      const previous = seen.get(c.dstText);
+      const referencias = seen.get(c.dstText) ?? [];
+      seen.set(c.dstText, referencias);
+      const previous = referencias
+        .slice()
+        .reverse()
+        .find((r) => !ramasMutuamenteExcluyentes(r.callNode, c.callNode));
       if (!previous) {
-        seen.set(c.dstText, c);
+        referencias.push(c);
         continue;
       }
 
@@ -458,9 +479,8 @@ export function findRepeatedDestinationIssues(
 
       if (reassigned || otroObjeto || enviada || mismaCopia || origenesDeBuffersDistintos) {
         // No es una repetición real, aunque el texto del destino coincida.
-        // Se actualiza el punto de referencia para seguir comparando
-        // contra este.
-        seen.set(c.dstText, c);
+        // Pasa a ser el punto de referencia para seguir comparando.
+        referencias.push(c);
         continue;
       }
 

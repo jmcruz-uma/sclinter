@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
 import { LECTURAS, ES_COMPLETA } from "./funcionesDeES";
+import { contiene, ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
 
 // Regla: una variable que NUNCA fue destino de read/read_n/recv/recvfrom
 // (es decir, nació en orden de host, no llegó de la red) se usa como
@@ -756,48 +757,14 @@ function wasRefPassedBefore(
   return found;
 }
 
-/** ¿El rango de `a` contiene al de `n`? */
-function contiene(a: Parser.SyntaxNode, n: Parser.SyntaxNode): boolean {
-  return n.startIndex >= a.startIndex && n.endIndex <= a.endIndex;
-}
-
-/** Rama de `ifStmt` en la que cae `node`: "cons" (then), "alt" (else, que
- * en una cadena else-if envuelve al if siguiente CON su condición) o null. */
-function ramaDe(ifStmt: Parser.SyntaxNode, node: Parser.SyntaxNode): "cons" | "alt" | null {
-  const cons = ifStmt.childForFieldName("consequence");
-  const alt = ifStmt.childForFieldName("alternative");
-  if (cons && contiene(cons, node)) return "cons";
-  if (alt && contiene(alt, node)) return "alt";
-  return null;
-}
-
-/** ¿Están la mutación y el uso en ramas DISTINTAS del MISMO if/else
- * (incluidas cadenas else-if)? Entonces nunca se ejecutan las dos, y esa
- * mutación no puede haber afectado al valor que se usa: hay que ignorarla.
- *
- * Caso real que motivó esto (examen): en la rama `if` se reconvierte la
- * longitud a orden de red para enviarla, y en el `else if` hermano se
- * compara la misma variable — que ahí sigue en orden de host, porque esa
- * rama no se ejecutó. Antes se avisaba en el `else if` (falso positivo).
- *
- * IMPORTANTE — es una comprobación puramente LÉXICA de ancestros, no un
- * modelado de flujo de control: solo descarta ramas hermanas del mismo
- * if/else. Una mutación dentro de un `if` cuyo uso viene DESPUÉS del
- * if completo sigue contando (patrón `if(little) x = byteswap(x);` y
- * luego usar x, que sí es un bug real y debe seguir avisando). */
-function ramasMutuamenteExcluyentes(mut: Parser.SyntaxNode, use: Parser.SyntaxNode): boolean {
-  let n: Parser.SyntaxNode | null = mut;
-  while (n) {
-    const p: Parser.SyntaxNode | null = n.parent;
-    if (p?.type === "if_statement") {
-      const rMut = ramaDe(p, mut);
-      const rUse = ramaDe(p, use);
-      if (rMut && rUse && rMut !== rUse) return true;
-    }
-    n = p;
-  }
-  return false;
-}
+// Las mutaciones en una rama hermana del mismo if/else que el uso se ignoran
+// (`ramasMutuamenteExcluyentes`, en ramasExcluyentes.ts). Caso real que
+// motivó esto (examen): en la rama `if` se reconvierte la longitud a orden
+// de red para enviarla, y en el `else if` hermano se compara la misma
+// variable — que ahí sigue en orden de host, porque esa rama no se ejecutó.
+// Antes se avisaba en el `else if` (falso positivo). Una mutación dentro de
+// un `if` cuyo uso viene DESPUÉS del if completo sigue contando (patrón
+// `if(little) x = byteswap(x);` y luego usar x, que sí es un bug real).
 
 // ---------------------------------------------------------------------------
 // EXTRACCIÓN A TRAVÉS DE UN PUNTERO QUE RECORRE EL BÚFER LEÍDO
