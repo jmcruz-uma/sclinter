@@ -34,7 +34,7 @@ export interface Finding {
  * — muy habitual en el plan nuevo). En ambos casos, lo que sigue en el
  * fichero es `fd_pipe[0]` / `fd_pipe[1]`, que subscriptLiteral ya
  * reconoce igual sea C-array o std::array. */
-function pipeArrayNameFromArg(arg: Parser.SyntaxNode | null | undefined): string | null {
+export function pipeArrayNameFromArg(arg: Parser.SyntaxNode | null | undefined): string | null {
   if (!arg) return null;
   if (arg.type === "identifier") return arg.text;
   if (arg.type === "call_expression") {

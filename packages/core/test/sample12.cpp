@@ -1,5 +1,7 @@
 #include <unistd.h>
 #include <cstddef>
+#include <array>
+#include <fcntl.h>
 
 ssize_t read_n(int fd, void* data, size_t n);
 ssize_t write_n(int fd, const void* data, size_t n);
@@ -70,4 +72,107 @@ void bien_extremos_correctos_con_n(int senal) {
     write_n(mi_pipe[1], &senal, sizeof(senal));
     char c;
     read_n(mi_pipe[0], &c, 1);
+}
+
+// --- pipe() con std::array: el argumento es t.data() ---
+
+void bug_uso_antes_de_pipe_con_array() {
+    std::array<int, 2> t;
+    char c;
+    read(t[0], &c, 1);
+    pipe(t.data());
+}
+
+// --- tubería que no se crea nunca ---
+
+// SÍ debe avisar en los dos usos: tuberia_global no recibe valor en todo el
+// fichero, así que sus dos elementos valen 0 (la entrada estándar).
+int tuberia_global[2];
+
+void manejadora_sin_tuberia(int senal) {
+    write(tuberia_global[1], &senal, sizeof(senal));
+}
+
+int espera_sin_tuberia() {
+    int senal = 0;
+    read_n(tuberia_global[0], &senal, sizeof(senal));
+    return senal;
+}
+
+// SÍ debe avisar: lo mismo con std::array.
+std::array<int, 2> tuberia_array;
+
+void manejadora_sin_tuberia_array(int senal) {
+    write_n(tuberia_array[1], &senal, sizeof(senal));
+}
+
+// SÍ debe avisar: array local que nunca recibe valor.
+void bug_local_sin_crear() {
+    int sin_crear[2];
+    char c;
+    read(sin_crear[0], &c, 1);
+}
+
+// NO debe avisar: la tubería se crea en otra función, con .data().
+std::array<int, 2> creada_en_otra;
+
+void crea_tuberia() {
+    pipe(creada_en_otra.data());
+}
+
+void usa_tuberia_creada(int senal) {
+    write(creada_en_otra[1], &senal, sizeof(senal));
+}
+
+// NO debe avisar: los elementos reciben valor con open().
+int fifo_global[2];
+
+void abre_fifo() {
+    fifo_global[0] = open("/tmp/fifo", O_RDONLY);
+    fifo_global[1] = open("/tmp/fifo", O_WRONLY);
+}
+
+void escribe_fifo(int senal) {
+    write(fifo_global[1], &senal, sizeof(senal));
+}
+
+// NO debe avisar: el array entero se pasa a una función propia, que puede
+// crear la tubería.
+int pasada_entera[2];
+
+void prepara(int fd[2]) {
+    pipe(fd);
+}
+
+void usa_pasada_entera(int senal) {
+    prepara(pasada_entera);
+    write(pasada_entera[1], &senal, sizeof(senal));
+}
+
+// NO debe avisar: un elemento se pasa por referencia a una función propia,
+// que le da valor.
+int por_referencia[2];
+
+void abre_por_referencia(int& fd) {
+    fd = open("/tmp/fifo", O_RDONLY);
+}
+
+void usa_por_referencia() {
+    char c;
+    abre_por_referencia(por_referencia[0]);
+    read(por_referencia[0], &c, 1);
+}
+
+// SÍ debe avisar en usa_homonima_global: la llamada a pipe(homonima) de
+// crea_homonima_local crea la tubería de su variable local, no la global.
+int homonima[2];
+
+void crea_homonima_local(int senal) {
+    int homonima[2];
+    pipe(homonima);
+    write(homonima[1], &senal, sizeof(senal));
+}
+
+void usa_homonima_global(int senal) {
+    write(homonima[1], &senal, sizeof(senal));
 }

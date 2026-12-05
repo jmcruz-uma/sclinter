@@ -180,8 +180,8 @@ export const RULES: Rule[] = [
   },
   {
     id: "pipe-uso-antes-de-crear",
-    titulo: "se usa fd[0]/fd[1] antes de que pipe(fd) se haya llamado en la misma función",
-    resumen: "Uso de los extremos de una tubería antes de crearla con pipe()",
+    titulo: "se usa fd[0]/fd[1] antes de llamar a pipe(fd) en la misma función, o sin que fd reciba valor en ningún sitio",
+    resumen: "Uso de los extremos de una tubería que aún no existe o que nunca se crea",
     run: findPipeUsoAntesDeCrearIssues,
   },
   {
