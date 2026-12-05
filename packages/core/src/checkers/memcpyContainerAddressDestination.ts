@@ -82,7 +82,7 @@ export function findMemcpyContainerAddressDestinationIssues(
         endIndex: arg0.endIndex,
         message:
           `memcpy() sobre &${target.text} sobreescribe la representación interna del ` +
-          `${type}, pero no su buffer de datos (que está en una dirección de memoria ` +
+          `${type}, pero no su búfer de datos (que está en una dirección de memoria ` +
           `diferente). ${consejo}`,
       });
     }

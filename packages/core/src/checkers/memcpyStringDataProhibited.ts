@@ -134,7 +134,7 @@ export function findMemcpyStringDataProhibitedIssues(
           `memcpy() con ${name}.data() como destino es muy delicado y propenso a errores, ` +
           `independientemente de si el tamaño cuadra. std::string gestiona su terminador y ` +
           `su tamaño internamente, así que usa los métodos propios del contenedor (resize, ` +
-          `assign, append, operator+=) en vez de escribir sobre su buffer a bajo nivel.`,
+          `assign, append, operator+=) en vez de escribir sobre su búfer a bajo nivel.`,
       });
     }
   }

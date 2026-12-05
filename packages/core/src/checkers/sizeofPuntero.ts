@@ -113,7 +113,7 @@ export function findSizeofPunteroIssues(
             endIndex: n.endIndex,
             message:
               `${value.text} está declarado como un array de punteros (${value.text}[...] con *), ` +
-              `no como un buffer de caracteres, así que sizeof(${value.text}) mide todos esos ` +
+              `no como un búfer de caracteres, así que sizeof(${value.text}) mide todos esos ` +
               `punteros juntos. Si lo que querías es guardar una secuencia de caracteres, la ` +
               `declaración es char ${value.text}[...].`,
           });

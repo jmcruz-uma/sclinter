@@ -269,7 +269,7 @@ export function findMemcpyInvertidoAlExtraerIssues(
                   endIndex: fin,
                   message:
                     `Los argumentos de este memcpy() parecen invertidos: el destino es ` +
-                    `${destino}, el buffer que se acaba de leer de la red, y el origen es ` +
+                    `${destino}, el búfer que se acaba de leer de la red, y el origen es ` +
                     `${escalar}. Así se escribe ${escalar} ENCIMA de los datos recibidos, ` +
                     `que se pierden; además, ${porQue}. Para extraer el campo hay que ` +
                     `copiar en el otro sentido: ${escalar} de destino y ${destino} de ` +
@@ -294,7 +294,7 @@ export function findMemcpyInvertidoAlExtraerIssues(
                   endIndex: fin,
                   message:
                     `Los argumentos de este memcpy() parecen invertidos: el destino es ` +
-                    `${destino}, el buffer que se acaba de leer de la red, y el origen es ` +
+                    `${destino}, el búfer que se acaba de leer de la red, y el origen es ` +
                     `${objeto.text}, que no se ha dimensionado en ningún momento, así que ` +
                     `no hay nada que copiar de él. Se machacan los datos recibidos con ` +
                     `memoria vacía. Para extraer el contenido hay que copiar en el otro ` +

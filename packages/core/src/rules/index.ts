@@ -138,7 +138,7 @@ export const RULES: Rule[] = [
   },
   {
     id: "envio-de-buffer-sin-rellenar",
-    titulo: "se envía con write/write_n/send/sendto un buffer local en el que no se ha escrito nada en toda la función",
+    titulo: "se envía con write/write_n/send/sendto un búfer local en el que no se ha escrito nada en toda la función",
     resumen: "Envío de un búfer en el que no se ha escrito nada",
     run: findEnvioDeBufferSinRellenarIssues,
   },
@@ -192,13 +192,13 @@ export const RULES: Rule[] = [
   },
   {
     id: "io-container-direccion",
-    titulo: "&contenedor (std::string/std::vector) como buffer en read/read_n/recv/recvfrom/write/write_n/send/sendto",
+    titulo: "&contenedor (std::string/std::vector) como búfer en read/read_n/recv/recvfrom/write/write_n/send/sendto",
     resumen: "Dirección de un std::string o std::vector usada como búfer de E/S",
     run: findIoContainerAddressIssues,
   },
   {
     id: "io-array-direccion-estilo",
-    titulo: "&std::array como buffer en esas mismas funciones — correcto, pero se pide .data() por estilo",
+    titulo: "&std::array como búfer en esas mismas funciones — correcto, pero se pide .data() por estilo",
     resumen: "Dirección de un std::array usada como búfer de E/S en vez de .data()",
     run: findIoArrayAddressStyleIssues,
   },
@@ -225,7 +225,7 @@ export const RULES: Rule[] = [
   },
   {
     id: "io-string-data-prohibido",
-    titulo: "std::string.data() como buffer en read/read_n/recv/recvfrom/write/write_n/send/sendto — prohibido siempre",
+    titulo: "std::string.data() como búfer en read/read_n/recv/recvfrom/write/write_n/send/sendto — prohibido siempre",
     resumen: "Lectura directa sobre el búfer interno de un std::string",
     run: findIoStringDataProhibitedIssues,
   },

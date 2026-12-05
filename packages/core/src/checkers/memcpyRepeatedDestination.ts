@@ -366,7 +366,7 @@ function mensajeBuffer(dstText: string): string {
 
 function mensajeEscalar(dstText: string): string {
   return (
-    `Este memcpy() y otro anterior extraen del mismo buffer sobre la misma variable ` +
+    `Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ` +
     `("${dstText}"), con desplazamientos distintos: el segundo pisa el valor del primero. ` +
     `¿Querías dos variables distintas?`
   );

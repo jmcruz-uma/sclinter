@@ -112,7 +112,7 @@ export function findIoStringDataProhibitedIssues(
                 message:
                   `${bare}(..., ${name}.data(), ...) es muy propenso a errores, ` +
                   `independientemente de si el tamaño cuadra. Utiliza los métodos propios ` +
-                  `del contenedor en vez de escribir/leer sobre su buffer interno.`,
+                  `del contenedor en vez de escribir/leer sobre su búfer interno.`,
               });
             }
           }

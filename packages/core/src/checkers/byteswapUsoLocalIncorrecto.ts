@@ -1482,7 +1482,7 @@ export function findByteswapUsoLocalIncorrectoIssues(
               // un cast o un campo de struct funcionan igual.
               if (arg) {
                 for (const op of operandosAditivos(arg).slice(1)) {
-                  flagIfNetwork(fn, ctx, op, findings, "como desplazamiento dentro de un buffer");
+                  flagIfNetwork(fn, ctx, op, findings, "como desplazamiento dentro de un búfer");
                 }
               }
             }
