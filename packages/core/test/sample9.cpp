@@ -48,8 +48,9 @@ void bien_hijo_termina_con_return() {
 }
 
 void aviso_suave_sin_bucle() {
-    // No termina explícitamente, pero no hay bucle con fork() alrededor:
-    // aviso suave, no "gravísimo".
+    // No termina explícitamente y no hay bucle con fork() alrededor. Detrás
+    // del if hay código (waitpid) que el hijo ejecutaría también: el aviso
+    // dice desde qué línea.
     pid_t pid = fork();
     if (pid == 0) {
         int x = 1;

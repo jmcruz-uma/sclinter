@@ -8,9 +8,21 @@ import { definicionesDeFuncionesPropias } from "./aliasTracking";
 // puede volver a la cabecera del bucle y llamar otra vez a fork() (bomba
 // de procesos, jerarquía completamente descontrolada).
 //
-// Si el `if` NO está dentro de ese tipo de bucle, se avisa igual pero
-// con un mensaje más suave — no termina explícitamente, pero no hay
-// evidencia de que vaya a llamar otra vez a fork().
+// Si el `if` NO está dentro de ese tipo de bucle, depende de qué encuentre
+// el hijo al salir de su rama (ver `loQueSigue`):
+//   - si lo primero que encuentra es exit()/_exit() (con cualquier argumento
+//     que no llame a otra función), NO se avisa, esté o no en main: el proceso
+//     termina sin ejecutar nada más. Una función propia que no vuelve NO cuenta
+//     aquí, aunque sí cuente dentro de la rama: antes de terminar puede ejecutar
+//     otro código (un close(), un printf()...), y detrás del `if` ese código
+//     no es del hijo;
+//   - en main, tampoco si lo primero que encuentra es un `return` sin llamadas
+//     o el final de main;
+//   - si encuentra código (cualquier sentencia, incluido un close() o un
+//     `return` que llama a una función), se avisa diciendo desde qué línea lo
+//     ejecutará también el hijo;
+//   - en otro caso (vuelve a quien llamó a la función, o el `if` está dentro
+//     de algo que no se modela), se avisa con un mensaje más suave.
 //
 // ANÁLISIS DE TERMINACIÓN (`alwaysExits`): no basta con mirar la última
 // sentencia — se comprueba recursivamente si la rama del hijo termina por
@@ -190,6 +202,71 @@ function alwaysExits(node: Parser.SyntaxNode, ctx: Contexto): boolean {
   }
 }
 
+/** ¿Es `fn` la función main? */
+function esMain(fn: Parser.SyntaxNode): boolean {
+  let d: Parser.SyntaxNode | null = fn.childForFieldName("declarator");
+  while (d && d.type !== "identifier") d = d.childForFieldName("declarator");
+  return d?.text === "main";
+}
+
+/** ¿Es una sentencia vacía (`;`) o un comentario? */
+function esVacia(n: Parser.SyntaxNode): boolean {
+  return n.type === "comment" || (n.type === "expression_statement" && n.namedChildCount === 0);
+}
+
+const BUCLES = ["while_statement", "for_statement", "do_statement", "for_range_loop"];
+
+/** Qué encuentra el hijo al salir de su rama sin terminar:
+ *  - "termina": exit()/_exit() (ver `terminaElProceso`), en cualquier
+ *    función; o, si la función es main, un `return` sin llamadas o el final
+ *    de main. El proceso acaba sin ejecutar nada más.
+ *  - un nodo: lo primero que ejecuta después de su rama. Es una sentencia
+ *    posterior al `if`, un `return` que llama a alguna función (la llamada
+ *    también la hace el hijo), o la cabecera de un bucle que lo contiene.
+ *  - "vuelve": llega al final de una función que no es main, o a un `return`
+ *    sin llamadas en ella, y vuelve a quien la llamó.
+ *  - "desconocido": el `if` está dentro de algo que no se modela (un `switch`,
+ *    un `try`, una lambda...).
+ * Al terminar la rama termina también la cadena if/else entera, y si esa
+ * cadena está dentro de otro `if` o de un bloque, se sigue por lo que venga
+ * detrás de ellos. */
+function loQueSigue(
+  ifStmt: Parser.SyntaxNode,
+  fn: Parser.SyntaxNode,
+  terminaElProceso: (stmt: Parser.SyntaxNode) => boolean
+): "termina" | "vuelve" | "desconocido" | Parser.SyntaxNode {
+  const enMain = esMain(fn);
+  let cur = ifStmt;
+  for (;;) {
+    const p = cur.parent;
+    if (!p) return "desconocido";
+    if (p.type === "function_definition") return enMain ? "termina" : "vuelve";
+    if (p.type === "if_statement" || p.type === "else_clause") {
+      cur = p;
+      continue;
+    }
+    if (BUCLES.includes(p.type)) return p;
+    if (p.type !== "compound_statement") return "desconocido";
+    const hermanos = p.namedChildren;
+    const i = hermanos.findIndex((h) => h.startIndex === cur.startIndex && h.endIndex === cur.endIndex);
+    const siguiente = hermanos.slice(i + 1).find((h) => !esVacia(h));
+    if (!siguiente) {
+      cur = p;
+      continue;
+    }
+    if (siguiente.type === "return_statement" && !contieneLlamada(siguiente)) {
+      return enMain ? "termina" : "vuelve";
+    }
+    if (terminaElProceso(siguiente)) return "termina";
+    return siguiente;
+  }
+}
+
+function contieneLlamada(n: Parser.SyntaxNode): boolean {
+  if (n.type === "call_expression") return true;
+  return n.namedChildren.some(contieneLlamada);
+}
+
 function findAncestorLoops(node: Parser.SyntaxNode): Parser.SyntaxNode[] {
   const loops: Parser.SyntaxNode[] = [];
   let n: Parser.SyntaxNode | null = node.parent;
@@ -233,6 +310,18 @@ export function findHijoSinTerminarIssues(
     return resultado;
   }
   const ctxRamaDelHijo: Contexto = { aceptaReturn: true, noVuelve };
+  // exit()/_exit() como sentencia suelta y sin otras llamadas en sus argumentos
+  // (`exit(limpiar())` ejecutaría limpiar() también en el hijo). El `return` se
+  // trata aparte, porque solo termina el proceso en main.
+  function terminaElProceso(stmt: Parser.SyntaxNode): boolean {
+    if (stmt.type !== "expression_statement") return false;
+    const llamada = realChildren(stmt)[0];
+    if (llamada?.type !== "call_expression") return false;
+    const func = llamada.childForFieldName("function");
+    if (!func || !/(^|::)(exit|_exit)$/.test(func.text)) return false;
+    const args = llamada.childForFieldName("arguments");
+    return !args || !contieneLlamada(args);
+  }
 
   function walkFunctions(n: Parser.SyntaxNode) {
     if (n.type === "function_definition") {
@@ -247,16 +336,32 @@ export function findHijoSinTerminarIssues(
               if (alwaysExits(consequence, ctxRamaDelHijo)) continue;
 
               const dangerousLoop = findAncestorLoops(m).some((loop) => containsForkCall(loop));
+              const sigue = dangerousLoop ? "desconocido" : loQueSigue(m, n, terminaElProceso);
+              // El hijo cae al return de main (o al final de main) sin ejecutar
+              // nada más: el proceso termina igual.
+              if (sigue === "termina") continue;
+              let message: string;
+              if (dangerousLoop) {
+                message =
+                  `El hijo (rama donde ${name} es 0) no termina explícitamente y este ` +
+                  `bloque está dentro de un bucle que hace fork(), por lo que el hijo ` +
+                  `puede volver también a hacer fork. Añade exit() al final de la rama del ` +
+                  `hijo (o return, si estás en main()).`;
+              } else if (typeof sigue !== "string") {
+                message =
+                  `El proceso hijo puede salir de su rama sin pasar por exit() ni por return, ` +
+                  `y entonces ejecutará también el código que viene a partir de la línea ` +
+                  `${sigue.startPosition.row + 1}. Añade exit() al final de la rama del hijo ` +
+                  `(o return, si estás en main()).`;
+              } else {
+                message =
+                  `El hijo (rama donde ${name} es 0) no termina explícitamente con exit() ` +
+                  `(o con return, si estás en main()). Revisa si eso es intencionado.`;
+              }
               findings.push({
                 startIndex: m.startIndex,
                 endIndex: m.childForFieldName("condition")!.endIndex,
-                message: dangerousLoop
-                  ? `El hijo (rama donde ${name} es 0) no termina explícitamente y este ` +
-                  `bloque está dentro de un bucle que hace fork(), por lo que el hijo ` +
-                  `puede volver también a hacer fork. Añade exit() al final de la rama del ` +
-                  `hijo (o return, si estás en main()).`
-                  : `El hijo (rama donde ${name} es 0) no termina explícitamente con exit() ` +
-                    `(o con return, si estás en main()). Revisa si eso es intencionado.`,
+                message,
               });
             }
           }
