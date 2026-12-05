@@ -70,7 +70,7 @@ cuenta.
 ```
 === sclinter X.Y.Z · informe sobre mi_ejercicio.cpp ===
 
-  [línea 40] (SC31) Se compara argc contra 3 en esta...
+  [línea 40] (SC31) Se compara argc con 3 en esta...
 
 1 aviso. Cada aviso da pistas sobre un posible error mecánico
 frecuente, pero conviene revisarlo porque la herramienta no es infalible.

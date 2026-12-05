@@ -1,3 +1,5 @@
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 
 // Control de argc-argv-desajuste: `argc - 1` es ARITMÉTICA, no una
@@ -81,4 +83,54 @@ int solo_argv0_sin_comprobar(int argc, char* argv[]) {
 void auxiliar_sin_parametro_argc(char* argv[]) {
     std::string a = argv[2];
     (void)a;
+}
+
+// CONTROL que SÍ debe avisar: la rama de la comparación avisa por pantalla
+// pero no termina, así que el programa sigue y lee argv[2] aunque falten
+// argumentos.
+int guarda_que_no_corta(int argc, char* argv[]) {
+    if (argc < 3) {
+        std::puts("Uso: programa origen destino");
+    }
+    std::string d = argv[2];
+    (void)d;
+    return 0;
+}
+
+// Función propia que nunca vuelve: acaba siempre en exit().
+void uso_y_sal() {
+    std::puts("Uso: programa origen destino");
+    std::exit(1);
+}
+
+// Función propia que avisa y vuelve: no corta el programa.
+void solo_avisa() {
+    std::puts("Uso: programa origen destino");
+}
+
+// CONTROL que NO debe avisar: la rama llama a una función propia que acaba
+// en exit(), así que la comparación garantiza argv[0]..argv[2].
+int guarda_con_funcion_que_no_vuelve(int argc, char* argv[]) {
+    if (argc < 3) uso_y_sal();
+    std::string d = argv[2];
+    (void)d;
+    return 0;
+}
+
+// CONTROL que SÍ debe avisar: la misma guarda garantiza argv[0]..argv[2],
+// pero se accede a argv[3].
+int guarda_con_funcion_que_no_vuelve_se_pasa(int argc, char* argv[]) {
+    if (argc < 3) uso_y_sal();
+    std::string d = argv[3];
+    (void)d;
+    return 0;
+}
+
+// CONTROL que SÍ debe avisar: la función propia de la rama vuelve, así que
+// el programa sigue adelante aunque falten argumentos.
+int guarda_con_funcion_que_vuelve(int argc, char* argv[]) {
+    if (argc < 3) solo_avisa();
+    std::string d = argv[2];
+    (void)d;
+    return 0;
 }

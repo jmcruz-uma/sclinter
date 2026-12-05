@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { definicionesDeFuncionesPropias } from "./aliasTracking";
 
 // Regla: dentro de una función se valida `argc` (típicamente
 // `if (argc != K) return;` o `if (argc < K) return;`) pero después se
@@ -73,6 +74,17 @@ import Parser from "web-tree-sitter";
 // N >= 2, sin mirar ni que la guarda inicial es una disyunción cerrada
 // (`argc < 2 || argc > 4` ⇒ argc ∈ [2,4]) ni que cada acceso posterior
 // está bajo su propio `if` más estrecho. Ahora sí se componen.
+//
+// COMPROBACIÓN QUE NO CORTA: si ninguna guarda aporta cota pero antes del
+// acceso, en su mismo camino, hay un `if` con forma de comprobación de argc
+// (`argc < K`, `argc != K`...) cuya rama no termina, la comprobación existe
+// pero no detiene el programa cuando faltan argumentos. Se avisa con un
+// mensaje propio, aunque `argc` aparezca antes (el PASO 0 callaría). Cuenta
+// como terminación, además de return y exit(), la llamada a una función
+// propia que no vuelve nunca (`if (argc < 3) uso();` con `uso()` acabando en
+// exit()): esa forma es una guarda de verdad y aporta cota. Si la rama
+// contiene un error de sintaxis no se avisa, porque no se puede saber si
+// termina.
 //
 // CORRECCIÓN PREVIA que se mantiene: el operador tiene que ser de
 // COMPARACIÓN. Una RESTA como `int num = argc - 1;` (número de
@@ -248,17 +260,43 @@ function ifCondition(ifStmt: Parser.SyntaxNode): Parser.SyntaxNode | null {
 }
 
 // ¿La rama `then` de este `if` abandona la función siempre (return /
-// exit / abort), de modo que después se sabe la negación de la
-// condición?
-function branchAlwaysExits(branch: Parser.SyntaxNode | null): boolean {
+// exit / abort / una función propia que no vuelve), de modo que después se
+// sabe la negación de la condición? Con `aceptaReturn` a false se usa para
+// decidir si una función propia vuelve: dentro de ella, return vuelve.
+// Palabras reservadas de control que nunca pueden ser un identificador. Si el
+// analizador las ve como tal, la rama está mal escrita: ante
+// `cout << "..." >>` seguido de `return -1;` lee `>> return - 1`.
+const RESERVADAS_DE_CONTROL = new Set([
+  "return", "if", "else", "while", "for", "do", "switch", "case",
+  "break", "continue", "goto",
+]);
+
+/** ¿La rama tiene un error de sintaxis, señalado por el analizador o
+ * delatado por una palabra reservada leída como identificador? Entonces no
+ * se puede saber si termina. */
+function ramaMalFormada(rama: Parser.SyntaxNode | null): boolean {
+  if (!rama) return false;
+  if (rama.hasError) return true;
+  return rama
+    .descendantsOfType("identifier")
+    .some((id) => RESERVADAS_DE_CONTROL.has(id.text));
+}
+
+function branchAlwaysExits(
+  branch: Parser.SyntaxNode | null,
+  noVuelve: (nombre: string) => boolean,
+  aceptaReturn = true
+): boolean {
   if (!branch) return false;
   const stmtExits = (s: Parser.SyntaxNode): boolean => {
-    if (s.type === "return_statement") return true;
+    if (s.type === "return_statement") return aceptaReturn;
     if (s.type === "expression_statement") {
       const call = s.namedChildren[0];
       if (call?.type === "call_expression") {
-        const fn = (call.childForFieldName("function")?.text ?? "").replace(/^.*::/, "");
+        const func = call.childForFieldName("function");
+        const fn = (func?.text ?? "").replace(/^.*::/, "");
         if (EXIT_LIKE.has(fn)) return true;
+        if (func?.type === "identifier" && noVuelve(func.text)) return true;
       }
     }
     return false;
@@ -276,6 +314,20 @@ export function findArgcArgvMismatchIssues(
 ): Finding[] {
   const idxQuery = language.query(ARGV_INDEX_QUERY);
   const findings: Finding[] = [];
+
+  // ¿Una función propia no vuelve nunca a quien la llama? Se memoriza por
+  // nombre; mientras se calcula (recursión), se da por hecho que vuelve.
+  const definiciones = definicionesDeFuncionesPropias(tree.rootNode);
+  const memoNoVuelve = new Map<string, boolean>();
+  function noVuelve(nombre: string): boolean {
+    const previo = memoNoVuelve.get(nombre);
+    if (previo !== undefined) return previo;
+    memoNoVuelve.set(nombre, false);
+    const cuerpo = definiciones.get(nombre)?.childForFieldName("body") ?? null;
+    const resultado = branchAlwaysExits(cuerpo, noVuelve, false);
+    memoNoVuelve.set(nombre, resultado);
+    return resultado;
+  }
 
   for (const match of idxQuery.matches(tree.rootNode)) {
     const arr = match.captures.find((c) => c.name === "arr")?.node;
@@ -297,6 +349,9 @@ export function findArgcArgvMismatchIssues(
     const fold = (b: number | null) => {
       if (b !== null) bounds.push(b);
     };
+    // Comprobación de argc anterior, en el camino del acceso, cuya rama no
+    // termina: la más cercana al acceso.
+    let guardaQueNoCorta: { k: number; linea: number; inicio: number } | null = null;
 
     let cur: Parser.SyntaxNode | null = sub;
     while (cur && cur.id !== fn.id) {
@@ -307,8 +362,17 @@ export function findArgcArgvMismatchIssues(
         // Guardas de salida temprana ANTERIORES a `cur` en este bloque.
         for (const sib of parent.namedChildren) {
           if (sib.id === cur.id) break;
-          if (sib.type === "if_statement" && branchAlwaysExits(sib.childForFieldName("consequence"))) {
-            fold(argcLowerBound(ifCondition(sib), false));
+          if (sib.type !== "if_statement") continue;
+          const k = argcLowerBound(ifCondition(sib), false);
+          const rama = sib.childForFieldName("consequence");
+          if (branchAlwaysExits(rama, noVuelve)) {
+            fold(k);
+          } else if (
+            k !== null &&
+            !ramaMalFormada(rama) &&
+            (!guardaQueNoCorta || sib.startIndex > guardaQueNoCorta.inicio)
+          ) {
+            guardaQueNoCorta = { k, linea: sib.startPosition.row + 1, inicio: sib.startIndex };
           }
         }
       } else if (parent.type === "if_statement") {
@@ -330,6 +394,17 @@ export function findArgcArgvMismatchIssues(
     // función, no es "una comprobación insuficiente" sino "ninguna
     // comprobación en absoluto" — sí se avisa (salvo argv[0], siempre
     // válido).
+    if (bounds.length === 0 && guardaQueNoCorta && n > 0) {
+      findings.push({
+        startIndex: sub.startIndex,
+        endIndex: sub.endIndex,
+        message:
+          `Se compara argc con ${guardaQueNoCorta.k} en la línea ${guardaQueNoCorta.linea}, ` +
+          `pero esa rama no termina con return ni con exit(), así que el programa sigue ` +
+          `adelante aunque falten argumentos. Aquí se accede a argv[${n}] sin esa garantía.`,
+      });
+      continue;
+    }
     if (bounds.length === 0) {
       const body = fn.childForFieldName("body");
       if (n > 0 && body && declaresArgcParameter(fn) && !hasArgcReferenceBefore(body, sub.startIndex)) {
@@ -352,7 +427,7 @@ export function findArgcArgvMismatchIssues(
         startIndex: sub.startIndex,
         endIndex: sub.endIndex,
         message:
-          `Se compara argc contra ${guaranteed} en esta función, lo que como mucho garantiza ` +
+          `Se compara argc con ${guaranteed} en esta función, lo que como mucho garantiza ` +
           `argv[0]..argv[${guaranteed - 1}]. Aquí se accede a argv[${n}], fuera de lo comprobado.`,
       });
     }
