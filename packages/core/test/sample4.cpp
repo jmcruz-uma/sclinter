@@ -36,6 +36,26 @@ void bien_array(const char* datos) {
     std::memcpy(mensaje.data(), datos, 5);
 }
 
+// Elementos de más de 1 byte: el tamaño del array en bytes es N * sizeof(T).
+// 4 elementos de uint16_t son 8 bytes, así que copiar 6 es correcto...
+void bien_array_uint16(const char* datos) {
+    std::array<uint16_t, 4> campos;
+    std::memcpy(campos.data(), datos, 6);
+}
+
+// ...y copiar 10 se sale del array.
+void bug_array_uint16(const char* datos) {
+    std::array<uint16_t, 4> campos;
+    std::memcpy(campos.data(), datos, 10);
+}
+
+// Con int no se sabe cuántos bytes ocupa cada elemento, así que la regla no
+// puede demostrar el desbordamiento y calla, aunque 6 sea mayor que 4.
+void calla_array_int(const char* datos) {
+    std::array<int, 4> valores;
+    std::memcpy(valores.data(), datos, 6);
+}
+
 void prohibido_string_data_con_resize(const char* datos) {
     std::string buffer;
     buffer.resize(4);

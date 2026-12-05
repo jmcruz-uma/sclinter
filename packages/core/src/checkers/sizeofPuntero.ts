@@ -87,7 +87,9 @@ export function findSizeofPunteroIssues(
       let value = n.childForFieldName("value");
       if (value?.type === "parenthesized_expression") value = value.namedChildren[0] ?? value;
 
-      if (value?.type === "pointer_expression") {
+      // `&x` es siempre un puntero; `*p` es el objeto apuntado, y sizeof(*p)
+      // mide justo lo que se quiere.
+      if (value?.type === "pointer_expression" && value.child(0)?.text === "&") {
         findings.push({
           startIndex: n.startIndex,
           endIndex: n.endIndex,

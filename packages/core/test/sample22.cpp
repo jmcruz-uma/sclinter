@@ -44,6 +44,14 @@ void bug_alfa_argv_es_parametro(int argc, char *argv[]) {
     (void)n;
 }
 
+// --- CORRECTO: sizeof(*p) mide el objeto apuntado, no el puntero. En el
+// árbol, `*p` es el mismo tipo de nodo que `&x`. ---
+struct Cabecera { uint8_t tipo; uint32_t valor; };
+void bien_sizeof_desreferencia(Cabecera *p, const uint8_t *origen) {
+    std::memcpy(p, origen, sizeof(*p));
+    std::memcpy(p, origen, sizeof *p);
+}
+
 // --- CORRECTO: sizeof sobre un valor no-puntero ---
 void bien_alfa_no_puntero(uint16_t valor) {
     size_t n = sizeof(valor);
