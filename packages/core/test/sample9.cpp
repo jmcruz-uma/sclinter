@@ -71,3 +71,67 @@ void gravisimo_hijo_puede_volver_a_forkar() {
         waitpid(pid, nullptr, 0);
     }
 }
+
+// --- el hijo no puede volver a la cabecera del bucle que hace fork() ---
+
+void hijo_sale_del_bucle_con_break() {
+    // La rama del hijo acaba en un break del propio bucle: el hijo no vuelve
+    // a hacer fork(), pero sí ejecuta lo que viene detrás del bucle. El aviso
+    // es el normal y dice desde qué línea.
+    while (true) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            int x = 1;
+            (void)x;
+            break;
+        }
+        waitpid(pid, nullptr, 0);
+    }
+    int fin = 0;
+    (void)fin;
+}
+
+void cuerpo_del_bucle_acaba_en_return() {
+    // Detrás del if, el cuerpo del bucle acaba en return: nadie vuelve a la
+    // cabecera. El hijo ejecuta el waitpid antes del return, y el aviso es
+    // el normal.
+    while (true) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            int x = 1;
+            (void)x;
+        }
+        waitpid(pid, nullptr, 0);
+        return;
+    }
+}
+
+void grave_break_de_un_bucle_interior(bool seguir) {
+    // El break sale del for interior, no del while que hace fork(): el hijo
+    // sigue pudiendo volver a hacer fork(). Mensaje grave.
+    while (true) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            for (;;) {
+                if (!seguir) break;
+            }
+        }
+        waitpid(pid, nullptr, 0);
+    }
+}
+
+void grave_break_solo_si_hay_error(int r) {
+    // El break solo se ejecuta si hay un error; por el camino normal el hijo
+    // vuelve a la cabecera del while. Mensaje grave.
+    while (true) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            if (r < 0) {
+                break;
+            }
+            int x = 1;
+            (void)x;
+        }
+        waitpid(pid, nullptr, 0);
+    }
+}

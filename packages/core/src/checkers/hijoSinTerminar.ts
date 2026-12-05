@@ -4,12 +4,15 @@ import { definicionesDeFuncionesPropias } from "./aliasTracking";
 // Regla: la rama del hijo (`if (pid == 0) { ... }`, `if (!pid)`, etc.,
 // donde `pid` viene de fork()) no termina con exit()/_exit()/return como
 // última sentencia. Si además ese `if` está anidado dentro de un bucle
-// que contiene la propia llamada a fork(), es un error grave: el hijo
-// puede volver a la cabecera del bucle y llamar otra vez a fork() (bomba
-// de procesos, jerarquía completamente descontrolada).
+// que contiene la propia llamada a fork() y el hijo puede llegar a la
+// cabecera de ese bucle, es un error grave: puede llamar otra vez a fork()
+// (bomba de procesos, jerarquía completamente descontrolada). No llega si
+// antes encuentra un `break` de ese bucle (al final de su rama o detrás del
+// `if`) o una sentencia que termina siempre (`return`, exit()/_exit(), una
+// función propia que no vuelve); ver `caminoHastaLaCabecera`.
 //
-// Si el `if` NO está dentro de ese tipo de bucle, depende de qué encuentre
-// el hijo al salir de su rama (ver `loQueSigue`):
+// Si el hijo no puede llegar a esa cabecera, depende de qué encuentre al
+// salir de su rama (ver `loQueSigue`):
 //   - si lo primero que encuentra es exit()/_exit() (con cualquier argumento
 //     que no llame a otra función), NO se avisa, esté o no en main: el proceso
 //     termina sin ejecutar nada más. Una función propia que no vuelve NO cuenta
@@ -267,6 +270,57 @@ function contieneLlamada(n: Parser.SyntaxNode): boolean {
   return n.namedChildren.some(contieneLlamada);
 }
 
+/** Bucle o switch más cercano que contiene a `node`: es el destino de un
+ * `break` escrito en ese punto. */
+function destinoDeBreak(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
+  let n: Parser.SyntaxNode | null = node.parent;
+  while (n) {
+    if (BUCLES.includes(n.type) || n.type === "switch_statement") return n;
+    if (n.type === "function_definition" || n.type === "lambda_expression") return null;
+    n = n.parent;
+  }
+  return null;
+}
+
+/** ¿Es `n` el mismo nodo que `m`? */
+function mismoNodo(n: Parser.SyntaxNode | null, m: Parser.SyntaxNode): boolean {
+  return !!n && n.startIndex === m.startIndex && n.endIndex === m.endIndex && n.type === m.type;
+}
+
+/** Camino del hijo desde que sale de su rama (`ifStmt`, cuya rama es
+ * `rama`) hasta la cabecera del bucle `lazo`, que contiene el fork():
+ *  - "vuelve": llega a la cabecera y puede volver a hacer fork();
+ *  - "corta": antes encuentra una sentencia que termina siempre;
+ *  - "sale": antes encuentra un `break` de `lazo`, y sigue por lo que venga
+ *    detrás del bucle.
+ * Solo se mira el camino en el que el hijo cae por el final de su rama o
+ * sale de ella con un `break` incondicional escrito en su nivel superior. */
+function caminoHastaLaCabecera(
+  ifStmt: Parser.SyntaxNode,
+  rama: Parser.SyntaxNode,
+  lazo: Parser.SyntaxNode,
+  ctx: Contexto
+): "vuelve" | "corta" | "sale" {
+  const sentenciasDeLaRama = rama.type === "compound_statement" ? realChildren(rama) : [rama];
+  const breakEnLaRama = sentenciasDeLaRama.find((h) => h.type === "break_statement");
+  if (breakEnLaRama && mismoNodo(destinoDeBreak(breakEnLaRama), lazo)) return "sale";
+  let cur = ifStmt;
+  while (!mismoNodo(cur.parent, lazo)) {
+    const p = cur.parent;
+    if (!p) return "vuelve";
+    if (p.type === "compound_statement") {
+      const hermanos = realChildren(p);
+      const i = hermanos.findIndex((h) => mismoNodo(h, cur));
+      for (const h of hermanos.slice(i + 1)) {
+        if (h.type === "break_statement" && mismoNodo(destinoDeBreak(h), lazo)) return "sale";
+        if (alwaysExits(h, ctx)) return "corta";
+      }
+    }
+    cur = p;
+  }
+  return "vuelve";
+}
+
 function findAncestorLoops(node: Parser.SyntaxNode): Parser.SyntaxNode[] {
   const loops: Parser.SyntaxNode[] = [];
   let n: Parser.SyntaxNode | null = node.parent;
@@ -335,8 +389,23 @@ export function findHijoSinTerminarIssues(
               if (!consequence) continue;
               if (alwaysExits(consequence, ctxRamaDelHijo)) continue;
 
-              const dangerousLoop = findAncestorLoops(m).some((loop) => containsForkCall(loop));
-              const sigue = dangerousLoop ? "desconocido" : loQueSigue(m, n, terminaElProceso);
+              // Bucles con fork() que contienen la rama, del más interno al más
+              // externo. Si el hijo sale de uno con un `break`, se sigue desde
+              // ese bucle hacia el siguiente.
+              let dangerousLoop = false;
+              let desde: Parser.SyntaxNode = m;
+              let rama: Parser.SyntaxNode = consequence;
+              for (const lazo of findAncestorLoops(m).filter(containsForkCall)) {
+                const camino = caminoHastaLaCabecera(desde, rama, lazo, ctxRamaDelHijo);
+                if (camino === "vuelve") {
+                  dangerousLoop = true;
+                  break;
+                }
+                if (camino === "corta") break;
+                desde = lazo;
+                rama = lazo;
+              }
+              const sigue = dangerousLoop ? "desconocido" : loQueSigue(desde, n, terminaElProceso);
               // El hijo cae al return de main (o al final de main) sin ejecutar
               // nada más: el proceso termina igual.
               if (sigue === "termina") continue;
