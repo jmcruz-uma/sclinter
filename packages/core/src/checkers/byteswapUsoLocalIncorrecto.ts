@@ -608,7 +608,7 @@ function efectoDeMutacion(
   if (m.kind === "read") return DE_RED;
   if (m.kind === "memcpy") {
     const src = m.node.childForFieldName("arguments")?.namedChildren[1];
-    if (src && anyIdentifierIn(src, ctx.readBufs)) return DE_RED;
+    if (src && origenDeFuente(src, m.node, ctx) === "red") return DE_RED;
     return { kind: "desconocido" };
   }
   // Se lo pasa a su vez a otra función por referencia: no lo perseguimos.
@@ -799,6 +799,380 @@ function ramasMutuamenteExcluyentes(mut: Parser.SyntaxNode, use: Parser.SyntaxNo
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// EXTRACCIÓN A TRAVÉS DE UN PUNTERO QUE RECORRE EL BÚFER LEÍDO
+// ---------------------------------------------------------------------------
+//
+// Es habitual extraer los campos con un puntero que recorre el búfer leído:
+//
+//     read_n(sd, buffer.data(), buffer.size());
+//     char *p = buffer.data();
+//     memcpy(&longitud, p, 2);  p += 2;
+//
+// El origen del memcpy es `p`, no `buffer`. Para saber si el dato extraído
+// viene de la red hay que saber a qué apunta `p` EN ESE PUNTO, porque el mismo
+// puntero puede reutilizarse después para rellenar el búfer de envío. Se
+// buscan las asignaciones del puntero que pueden llegar al memcpy recorriendo
+// el árbol hacia atrás desde él:
+//  - la última asignación que se ejecuta siempre antes (una declaración, o una
+//    asignación que es una sentencia por sí misma) corta la búsqueda; las
+//    condicionales que haya entre ella y el memcpy también llegan;
+//  - si el memcpy está dentro de un bucle, llegan además las asignaciones del
+//    cuerpo, que pueden venir de la vuelta anterior. No llegan si en el cuerpo,
+//    antes del memcpy, hay una asignación incondicional, ni si el puntero se
+//    declara dentro del cuerpo (cada vuelta es una variable nueva): en los dos
+//    casos la búsqueda se corta antes de alcanzar la cabecera del bucle;
+//  - avanzar el puntero (`p += k`, `p++`, `p = p + k`) no lo cambia de búfer y
+//    no cuenta como asignación.
+// El dato es de red solo si TODAS las asignaciones que llegan apuntan a un
+// búfer leído. Si se mezclan con otras, el origen queda desconocido y la regla
+// calla, porque no hay evidencia para acusar.
+//
+// No se modelan `break`, `continue` ni `return`: una asignación en una rama que
+// sale antes se cuenta igualmente. Eso solo añade asignaciones al conjunto, y
+// una asignación de más solo puede mezclar orígenes, es decir, empujar hacia
+// el silencio.
+//
+// Lo mismo vale para un memcpy cuyo destino es un campo de estructura
+// (`memcpy(&msg.num, p, 2)`): ver `ultimaEscrituraDeCampo`.
+
+type OrigenDeFuente = "red" | "local" | "mixto";
+
+/** Una asignación al puntero: `valor` es lo asignado (null en una declaración
+ * sin inicializador) y `nodo` es la declaración o asignación entera. */
+interface Asignacion {
+  valor: Parser.SyntaxNode | null;
+  nodo: Parser.SyntaxNode;
+}
+
+/** Asignaciones que pueden seguir vigentes al terminar una sentencia, y si la
+ * sentencia asigna el puntero por todos sus caminos. */
+interface Salida {
+  asignaciones: Asignacion[];
+  siempre: boolean;
+}
+
+const SIN_SALIDA: Salida = { asignaciones: [], siempre: false };
+const BUCLES = ["while_statement", "for_statement", "do_statement", "for_range_loop"];
+const CONVERSIONES_DE_PLANTILLA = ["reinterpret_cast", "static_cast", "const_cast"];
+
+function sinComentarios(n: Parser.SyntaxNode): Parser.SyntaxNode[] {
+  return n.namedChildren.filter((c) => c.type !== "comment");
+}
+
+/** Quita paréntesis, casts de C y `reinterpret_cast`/`static_cast`/`const_cast`. */
+function desenvuelveConversion(n: Parser.SyntaxNode): Parser.SyntaxNode {
+  let e = desenvuelve(n);
+  while (e.type === "call_expression") {
+    const func = e.childForFieldName("function");
+    const nombre = func?.type === "template_function" ? func.childForFieldName("name")?.text : undefined;
+    const arg = e.childForFieldName("arguments")?.namedChildren[0];
+    if (!nombre || !CONVERSIONES_DE_PLANTILLA.includes(nombre) || !arg) break;
+    e = desenvuelve(arg);
+  }
+  return e;
+}
+
+/** Identificador que declara un declarador (`p`, `*p`, `p = ...`, `p[4]`). */
+function nombreDeclarado(d: Parser.SyntaxNode | null): string | null {
+  let cur = d;
+  while (cur && cur.type !== "identifier") {
+    const envoltorios = [
+      "init_declarator",
+      "pointer_declarator",
+      "reference_declarator",
+      "array_declarator",
+      "parenthesized_declarator",
+    ];
+    if (!envoltorios.includes(cur.type)) return null;
+    cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
+  }
+  return cur ? cur.text : null;
+}
+
+/** Si la declaración declara `name`, su asignación. */
+function declaracionDe(decl: Parser.SyntaxNode, name: string): Asignacion | null {
+  for (const d of decl.childrenForFieldName("declarator")) {
+    if (nombreDeclarado(d) !== name) continue;
+    return { valor: d.type === "init_declarator" ? d.childForFieldName("value") : null, nodo: d };
+  }
+  return null;
+}
+
+/** `name = valor` como asignación que cambia el puntero de sitio. Devuelve null
+ * si `n` no lo es, y también para `p = p + k`, que solo avanza dentro del
+ * mismo búfer. */
+function asignacionSimpleA(n: Parser.SyntaxNode, name: string): Asignacion | null {
+  if (n.type !== "assignment_expression" || n.childForFieldName("operator")?.text !== "=") return null;
+  const left = n.childForFieldName("left");
+  const right = n.childForFieldName("right");
+  if (left?.type !== "identifier" || left.text !== name || !right) return null;
+  if (anyIdentifierIn(right, new Set([name]))) return null;
+  return { valor: right, nodo: n };
+}
+
+/** Todas las asignaciones a `name` dentro de `n`, sin entrar en lambdas. */
+function asignacionesDentro(n: Parser.SyntaxNode, name: string): Asignacion[] {
+  const encontradas: Asignacion[] = [];
+  function walk(m: Parser.SyntaxNode) {
+    if (m.type === "lambda_expression") return;
+    const a = asignacionSimpleA(m, name);
+    if (a) encontradas.push(a);
+    for (const c of m.namedChildren) walk(c);
+  }
+  walk(n);
+  return encontradas;
+}
+
+/** La asignación del inicializador de un `for`, si asigna `name`. */
+function asignacionDeInicializador(init: Parser.SyntaxNode, name: string): Asignacion | null {
+  return init.type === "declaration" ? declaracionDe(init, name) : asignacionSimpleA(init, name);
+}
+
+/** Qué asignaciones a `name` pueden seguir vigentes al terminar `s`. */
+function salidaDe(s: Parser.SyntaxNode, name: string): Salida {
+  switch (s.type) {
+    case "comment":
+      return SIN_SALIDA;
+    case "declaration": {
+      const a = declaracionDe(s, name);
+      return a ? { asignaciones: [a], siempre: true } : { asignaciones: asignacionesDentro(s, name), siempre: false };
+    }
+    case "expression_statement": {
+      const expr = sinComentarios(s)[0];
+      const a = expr ? asignacionSimpleA(expr, name) : null;
+      return a ? { asignaciones: [a], siempre: true } : { asignaciones: asignacionesDentro(s, name), siempre: false };
+    }
+    case "compound_statement": {
+      let r: Salida = SIN_SALIDA;
+      for (const c of sinComentarios(s)) {
+        // Declarar `name` dentro del bloque crea otra variable: lo que venga
+        // detrás ya no afecta a la de fuera.
+        if (c.type === "declaration" && declaracionDe(c, name)) break;
+        const rc = salidaDe(c, name);
+        r = rc.siempre
+          ? { asignaciones: rc.asignaciones, siempre: true }
+          : { asignaciones: [...r.asignaciones, ...rc.asignaciones], siempre: r.siempre };
+      }
+      return r;
+    }
+    case "if_statement": {
+      const cond = s.childForFieldName("condition");
+      const cons = s.childForFieldName("consequence");
+      const alt = s.childForFieldName("alternative");
+      const cuerpoAlt = alt?.type === "else_clause" ? sinComentarios(alt)[0] : alt;
+      const rc = cons ? salidaDe(cons, name) : SIN_SALIDA;
+      const ra = cuerpoAlt ? salidaDe(cuerpoAlt, name) : SIN_SALIDA;
+      return {
+        asignaciones: [...(cond ? asignacionesDentro(cond, name) : []), ...rc.asignaciones, ...ra.asignaciones],
+        siempre: !!cuerpoAlt && rc.siempre && ra.siempre,
+      };
+    }
+    case "do_statement": {
+      // El cuerpo se ejecuta al menos una vez.
+      const body = s.childForFieldName("body");
+      const rb = body ? salidaDe(body, name) : SIN_SALIDA;
+      const cond = s.childForFieldName("condition");
+      return { asignaciones: [...rb.asignaciones, ...(cond ? asignacionesDentro(cond, name) : [])], siempre: rb.siempre };
+    }
+    case "for_statement": {
+      const init = s.childForFieldName("initializer");
+      // Un puntero declarado en el inicializador es una variable del bucle.
+      if (init?.type === "declaration" && declaracionDe(init, name)) return SIN_SALIDA;
+      const ai = init ? asignacionDeInicializador(init, name) : null;
+      const delBucle: Asignacion[] = [];
+      for (const campo of ["condition", "update"]) {
+        const n = s.childForFieldName(campo);
+        if (n) delBucle.push(...asignacionesDentro(n, name));
+      }
+      const body = s.childForFieldName("body");
+      if (body) delBucle.push(...salidaDe(body, name).asignaciones);
+      return ai ? { asignaciones: [ai, ...delBucle], siempre: true } : { asignaciones: delBucle, siempre: false };
+    }
+    case "while_statement":
+    case "for_range_loop": {
+      if (s.type === "for_range_loop" && nombreDeclarado(s.childForFieldName("declarator")) === name) {
+        return SIN_SALIDA;
+      }
+      const cond = s.childForFieldName("condition");
+      const body = s.childForFieldName("body");
+      return {
+        asignaciones: [
+          ...(cond ? asignacionesDentro(cond, name) : []),
+          ...(body ? salidaDe(body, name).asignaciones : []),
+        ],
+        siempre: false,
+      };
+    }
+    default:
+      return { asignaciones: asignacionesDentro(s, name), siempre: false };
+  }
+}
+
+/** Asignaciones a `name` que pueden llegar a `uso`. `sinCorte` indica que la
+ * búsqueda llegó al principio de la función sin encontrar una asignación
+ * incondicional: el puntero puede traer además un valor de fuera (un
+ * parámetro, una variable global, o ninguno). */
+function asignacionesQueLlegan(
+  name: string,
+  uso: Parser.SyntaxNode
+): { asignaciones: Asignacion[]; sinCorte: boolean } {
+  const asignaciones: Asignacion[] = [];
+  let hijo = uso;
+  let padre = uso.parent;
+  while (padre && padre.type !== "function_definition") {
+    if (padre.type === "compound_statement") {
+      const hermanos = sinComentarios(padre);
+      const i = hermanos.findIndex((h) => h.startIndex === hijo.startIndex && h.endIndex === hijo.endIndex);
+      for (let k = i - 1; k >= 0; k--) {
+        const r = salidaDe(hermanos[k], name);
+        asignaciones.push(...r.asignaciones);
+        if (r.siempre) return { asignaciones, sinCorte: false };
+      }
+    }
+    if (BUCLES.includes(padre.type)) {
+      const body = padre.childForFieldName("body");
+      // Lo que se asigna en el cuerpo, la condición o la actualización puede
+      // venir de la vuelta anterior.
+      if (body && contiene(body, uso)) {
+        asignaciones.push(...salidaDe(body, name).asignaciones);
+        for (const campo of ["condition", "update"]) {
+          const n = padre.childForFieldName(campo);
+          if (n) asignaciones.push(...asignacionesDentro(n, name));
+        }
+      }
+      const init = padre.type === "for_statement" ? padre.childForFieldName("initializer") : null;
+      if (init && !contiene(init, uso)) {
+        const a = asignacionDeInicializador(init, name);
+        if (a) {
+          asignaciones.push(a);
+          return { asignaciones, sinCorte: false };
+        }
+      }
+    }
+    hijo = padre;
+    padre = padre.parent;
+  }
+  return { asignaciones, sinCorte: true };
+}
+
+/** Une los orígenes de varias asignaciones alternativas. */
+function unirOrigenes(origenes: OrigenDeFuente[]): OrigenDeFuente {
+  if (origenes.every((o) => o === "red")) return "red";
+  if (origenes.some((o) => o !== "local")) return "mixto";
+  return "local";
+}
+
+/** Origen del puntero `name` en `uso`, o null si no se le conoce ninguna
+ * asignación que llegue (un parámetro, por ejemplo). `enCurso` corta los
+ * ciclos (`p = q; ... q = p;`). */
+function origenDePuntero(
+  name: string,
+  uso: Parser.SyntaxNode,
+  ctx: Ctx,
+  enCurso: Set<number>
+): OrigenDeFuente | null {
+  const { asignaciones, sinCorte } = asignacionesQueLlegan(name, uso);
+  const origenes: OrigenDeFuente[] = [];
+  for (const a of asignaciones) {
+    if (enCurso.has(a.nodo.id)) continue;
+    if (!a.valor) {
+      origenes.push("local");
+      continue;
+    }
+    enCurso.add(a.nodo.id);
+    origenes.push(origenDeValorDePuntero(a.valor, a.nodo, ctx, enCurso));
+    enCurso.delete(a.nodo.id);
+  }
+  if (origenes.length === 0) return null;
+  if (sinCorte) origenes.push("local");
+  return unirOrigenes(origenes);
+}
+
+/** Origen de lo que se asigna a un puntero: `buf.data()`, `&buf[0]`, `buf`,
+ * `buf + k` o un cast de ellos apuntan a un búfer leído si `buf` lo es; otro
+ * puntero hereda el origen que tenga en ese punto. */
+function origenDeValorDePuntero(
+  valor: Parser.SyntaxNode,
+  en: Parser.SyntaxNode,
+  ctx: Ctx,
+  enCurso: Set<number>
+): OrigenDeFuente {
+  let hayMixto = false;
+  for (const op of operandosAditivos(desenvuelveConversion(valor))) {
+    const nombre = bufferBaseName(desenvuelveConversion(op));
+    if (!nombre) continue;
+    if (ctx.readBufs.has(nombre)) return "red";
+    const o = origenDePuntero(nombre, en, ctx, enCurso);
+    if (o === "red") return "red";
+    if (o === "mixto") hayMixto = true;
+  }
+  return hayMixto ? "mixto" : "local";
+}
+
+/** Origen del dato que copia un memcpy cuyo origen es `src`: de red si nombra
+ * un búfer leído o un puntero que apunta a uno en ese punto. */
+function origenDeFuente(src: Parser.SyntaxNode, memcpy: Parser.SyntaxNode, ctx: Ctx): OrigenDeFuente {
+  if (anyIdentifierIn(src, ctx.readBufs)) return "red";
+  let hayMixto = false;
+  for (const op of operandosAditivos(desenvuelveConversion(src))) {
+    const nombre = bufferBaseName(desenvuelveConversion(op));
+    if (!nombre) continue;
+    const o = origenDePuntero(nombre, memcpy, ctx, new Set());
+    if (o === "red") return "red";
+    if (o === "mixto") hayMixto = true;
+  }
+  return hayMixto ? "mixto" : "local";
+}
+
+/** Expresión de campo o elemento sin espacios: `msg.num`, `m.textos[i].lon`. */
+function rutaDe(n: Parser.SyntaxNode): string {
+  return n.text.replace(/\s+/g, "");
+}
+
+/** Última escritura del campo `ruta` antes de `index`. Si es un memcpy cuyo
+ * destino es `&ruta`, devuelve la llamada y su origen; si es otra escritura
+ * (asignación, `++`, `--`), devuelve "otra"; si no hay ninguna, null. Se
+ * ignoran las escrituras en una rama excluyente con el uso, como en
+ * `collectMutations`. */
+function ultimaEscrituraDeCampo(
+  fn: Parser.SyntaxNode,
+  ruta: string,
+  index: number,
+  ctx: Ctx
+): { memcpy: Parser.SyntaxNode; origen: Parser.SyntaxNode } | "otra" | null {
+  let ultima: { memcpy: Parser.SyntaxNode; origen: Parser.SyntaxNode } | "otra" | null = null;
+  let posUltima = -1;
+  function considera(n: Parser.SyntaxNode, escritura: { memcpy: Parser.SyntaxNode; origen: Parser.SyntaxNode } | "otra") {
+    if (n.startIndex >= index || n.startIndex < posUltima) return;
+    if (ctx.useNode && ramasMutuamenteExcluyentes(n, ctx.useNode)) return;
+    ultima = escritura;
+    posUltima = n.startIndex;
+  }
+  function walk(n: Parser.SyntaxNode) {
+    if (n.type === "call_expression") {
+      const b = bare(n.childForFieldName("function"));
+      const args = n.childForFieldName("arguments")?.namedChildren ?? [];
+      if (b && EXTRACT_FUNCS.includes(b) && args[0] && args[1]) {
+        const dst = desenvuelve(args[0]);
+        const dentro = dst.type === "pointer_expression" ? dst.childForFieldName("argument") : null;
+        if (dentro && rutaDe(dentro) === ruta) considera(n, { memcpy: n, origen: args[1] });
+      }
+    }
+    if (n.type === "assignment_expression") {
+      const left = n.childForFieldName("left");
+      if (left && rutaDe(left) === ruta) considera(n, "otra");
+    }
+    if (n.type === "update_expression") {
+      const arg = n.childForFieldName("argument") ?? n.namedChildren[0];
+      if (arg && rutaDe(arg) === ruta) considera(n, "otra");
+    }
+    for (const c of n.namedChildren) walk(c);
+  }
+  walk(fn);
+  return ultima;
+}
+
 // `cover` es la sentencia/llamada COMPLETA que produce la mutación (`node` es
 // solo el RHS en el caso 'assign'). Sirve para comprobar que cada aparición
 // modificadora del parámetro cae dentro de alguna mutación que sí sabemos
@@ -953,7 +1327,9 @@ function analyze(
   }
   if (m.kind === "memcpy") {
     const src = m.node.childForFieldName("arguments")?.namedChildren[1];
-    if (src && anyIdentifierIn(src, ctx.readBufs)) return { order: "network", swaps: 0 };
+    const origen = src ? origenDeFuente(src, m.node, ctx) : "local";
+    if (origen === "red") return { order: "network", swaps: 0 };
+    if (origen === "mixto") return UNKNOWN0;
     return HOST0;
   }
   return analyzeExpr(fn, m.node, m.pos, ctx, depth + 1);
@@ -983,6 +1359,14 @@ function analyzeExpr(
     const base = bufferBaseName(e);
     // Si el objeto se leyó de la red aquí → orden de red, 0 conversiones.
     if (base && ctx.readBufs.has(base)) return { order: "network", swaps: 0 };
+    // Si lo último que se escribió en ese campo fue un memcpy desde un búfer
+    // leído (directamente o a través de un puntero) → orden de red.
+    const escritura = ultimaEscrituraDeCampo(fn, rutaDe(e), index, ctx);
+    if (escritura && escritura !== "otra") {
+      const origen = origenDeFuente(escritura.origen, escritura.memcpy, ctx);
+      if (origen === "red") return { order: "network", swaps: 0 };
+      if (origen === "mixto") return UNKNOWN0;
+    }
     // Si el objeto se pasó por referencia no-const a una función propia (que
     // pudo rellenarlo, p.ej. de la red en un helper) → orden desconocido.
     if (base && wasRefPassedBefore(fn, base, index, ctx)) return UNKNOWN0;

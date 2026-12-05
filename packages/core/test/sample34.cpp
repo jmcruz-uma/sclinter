@@ -1,3 +1,4 @@
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <bit>
@@ -101,4 +102,187 @@ void bug_reenvio_usado_en_bucle(int fd, char* buffer) {
     num_envio = std::byteswap(num_envio);    // host -> red (para enviar)
     write_n(fd, &num_envio, 2);
     for (uint16_t i = 0; i < num_envio; i++) buffer[i] = 0;  // bug: usa el de red
+}
+
+// ---------------------------------------------------------------------------
+// Extracción a través de un puntero que recorre el búfer leído, y extracción a
+// un campo de estructura. La regla tiene que saber a qué apunta el puntero EN
+// EL PUNTO del memcpy, porque el mismo puntero puede reutilizarse después.
+// ---------------------------------------------------------------------------
+
+// CALLA: el puntero apunta al búfer leído; la conversión es la correcta.
+void bien_extraccion_por_puntero(int fd, char* destino) {
+    std::array<char, 64> buffer;
+    read_n(fd, buffer.data(), buffer.size());
+    char* p = buffer.data();
+    uint16_t longitud;
+    memcpy(&longitud, p, sizeof(longitud));
+    p += sizeof(longitud);
+    longitud = std::byteswap(longitud);      // red -> host
+    memcpy(destino, p, longitud);
+}
+
+// CALLA: el puntero se reutiliza sobre un segundo búfer, también leído.
+void bien_puntero_reutilizado_entre_dos_lecturas(int fd, char* destino) {
+    std::array<char, 64> buffer;
+    std::array<char, 64> buffer2;
+    read_n(fd, buffer.data(), buffer.size());
+    char* p = buffer.data();
+    uint16_t longitud;
+    memcpy(&longitud, p, sizeof(longitud));
+    longitud = std::byteswap(longitud);
+    memcpy(destino, buffer.data() + 2, longitud);
+    read_n(fd, buffer2.data(), buffer2.size());
+    p = buffer2.data();
+    uint16_t longitud2;
+    memcpy(&longitud2, p, sizeof(longitud2));
+    longitud2 = std::byteswap(longitud2);
+    memcpy(destino + 100, buffer2.data() + 2, longitud2);
+}
+
+// AVISA: el puntero apuntaba al búfer leído, pero en el memcpy ya apunta al
+// búfer de envío, que el programa rellena con un valor local. `m` es de origen
+// local y la conversión la deja en orden de red. Si la regla recordara que el
+// puntero apuntó alguna vez a un búfer leído, este error se perdería.
+void bug_puntero_reutilizado_hacia_el_envio(int fd, const char* texto, char* destino) {
+    std::array<char, 64> buffer;
+    std::array<char, 64> envio;
+    read_n(fd, buffer.data(), buffer.size());
+    char* p = buffer.data();
+    uint16_t longitud;
+    memcpy(&longitud, p, sizeof(longitud));
+    longitud = std::byteswap(longitud);
+    memcpy(destino, buffer.data() + 2, longitud);
+    uint16_t n = strlen(texto);
+    memcpy(envio.data(), &n, sizeof(n));
+    p = envio.data();
+    uint16_t m;
+    memcpy(&m, p, sizeof(m));
+    m = std::byteswap(m);                    // host -> red
+    memcpy(destino + 100, texto, m);
+}
+
+// AVISA: extraído a través del puntero y convertido dos veces: queda en orden
+// de red. Antes de seguir el puntero, el doble byteswap pasaba desapercibido.
+void bug_doble_conversion_por_puntero(int fd, char* destino) {
+    std::array<char, 64> buffer;
+    read_n(fd, buffer.data(), buffer.size());
+    char* p = buffer.data();
+    uint16_t longitud;
+    memcpy(&longitud, p, sizeof(longitud));
+    longitud = std::byteswap(longitud);      // red -> host
+    longitud = std::byteswap(longitud);      // host -> red
+    memcpy(destino, buffer.data() + 2, longitud);
+}
+
+// CALLA: dos punteros con el mismo nombre en bloques distintos. El de recepción
+// apunta al búfer leído; el de envío, declarado después, es otra variable.
+void bien_mismo_nombre_en_dos_bloques(int fd, char* destino) {
+    std::array<char, 64> rx;
+    read_n(fd, rx.data(), rx.size());
+    {
+        char* b = rx.data();
+        uint16_t longitud;
+        memcpy(&longitud, b, sizeof(longitud));
+        longitud = std::byteswap(longitud);
+        memcpy(destino, rx.data() + 2, longitud);
+    }
+    {
+        std::array<char, 64> tx;
+        char* b = tx.data();
+        uint16_t total = 4;
+        memcpy(b, &total, sizeof(total));
+        write_n(fd, tx.data(), 2);
+    }
+}
+
+// CALLA: copia a un campo de estructura desde el búfer leído.
+struct Cabecera { uint8_t tipo; uint16_t num; };
+void bien_extraccion_a_campo(int fd, char* destino) {
+    std::array<char, 64> buffer;
+    read_n(fd, buffer.data(), buffer.size());
+    Cabecera c;
+    memcpy(&c.num, buffer.data() + 1, sizeof(c.num));
+    uint16_t num = ntohs(c.num);             // red -> host
+    for (uint16_t i = 0; i < num; i++) destino[i] = 0;
+}
+
+// CALLA: copia a un campo de estructura a través del puntero.
+void bien_extraccion_a_campo_por_puntero(int fd, char* destino) {
+    std::array<char, 64> buffer;
+    read_n(fd, buffer.data(), buffer.size());
+    char* p = buffer.data() + 1;
+    Cabecera c;
+    memcpy(&c.num, p, sizeof(c.num));
+    uint16_t num = ntohs(c.num);
+    for (uint16_t i = 0; i < num; i++) destino[i] = 0;
+}
+
+// AVISA: control del anterior. El campo se rellena con un valor local, así que
+// la conversión lo deja en orden de red.
+void bug_campo_rellenado_en_local(const char* texto, char* destino) {
+    Cabecera c;
+    uint16_t n = strlen(texto);
+    memcpy(&c.num, &n, sizeof(c.num));
+    uint16_t num = ntohs(c.num);             // host -> red
+    memcpy(destino, texto, num);
+}
+
+// CALLA: el puntero se declara fuera del bucle apuntando a un búfer local y se
+// reasigna al final del cuerpo al búfer leído. En la primera vuelta el dato es
+// local y en las siguientes es de red: el origen se mezcla y la regla calla.
+void bien_reasignado_al_final_del_bucle(int fd, char* destino, const char* texto) {
+    std::array<char, 64> cabecera;
+    std::array<char, 64> buffer;
+    uint16_t n = strlen(texto);
+    memcpy(cabecera.data(), &n, sizeof(n));
+    char* p = cabecera.data();
+    for (int vuelta = 0; vuelta < 3; vuelta++) {
+        uint16_t x;
+        memcpy(&x, p, sizeof(x));
+        x = std::byteswap(x);
+        memcpy(destino, texto, x);
+        read_n(fd, buffer.data(), buffer.size());
+        p = buffer.data();
+    }
+}
+
+// AVISA: el puntero se declara DENTRO del bucle, sobre un búfer local. Cada
+// vuelta es una variable nueva, así que la reasignación del final no llega al
+// memcpy de la vuelta siguiente: el dato es local y la conversión lo deja en
+// orden de red.
+void bug_puntero_declarado_dentro_del_bucle(int fd, char* destino, const char* texto) {
+    std::array<char, 64> envio;
+    std::array<char, 64> buffer;
+    for (int vuelta = 0; vuelta < 3; vuelta++) {
+        uint16_t n = strlen(texto);
+        memcpy(envio.data(), &n, sizeof(n));
+        char* p = envio.data();
+        uint16_t m;
+        memcpy(&m, p, sizeof(m));
+        m = std::byteswap(m);                // host -> red
+        memcpy(destino, texto, m);
+        read_n(fd, buffer.data(), buffer.size());
+        p = buffer.data();
+    }
+}
+
+// AVISA: el puntero se declara fuera del bucle, pero dentro del cuerpo se le
+// asigna siempre el búfer local ANTES del memcpy. Esa asignación pisa la del
+// final de la vuelta anterior, así que el dato es local.
+void bug_reasignacion_incondicional_antes_del_memcpy(int fd, char* destino, const char* texto) {
+    std::array<char, 64> envio;
+    std::array<char, 64> buffer;
+    read_n(fd, buffer.data(), buffer.size());
+    char* p = buffer.data();
+    for (int vuelta = 0; vuelta < 3; vuelta++) {
+        uint16_t n = strlen(texto);
+        memcpy(envio.data(), &n, sizeof(n));
+        p = envio.data();
+        uint16_t m;
+        memcpy(&m, p, sizeof(m));
+        m = std::byteswap(m);                // host -> red
+        memcpy(destino, texto, m);
+        p = buffer.data();
+    }
 }
