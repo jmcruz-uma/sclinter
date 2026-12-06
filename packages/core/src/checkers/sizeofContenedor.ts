@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Regla: sizeof(variable) donde `variable` es std::string, std::vector o
 // std::string_view da el tamaño del OBJETO (punteros/tamaño/capacidad
@@ -12,15 +13,6 @@ export interface Finding {
   startIndex: number;
   endIndex: number;
   message: string;
-}
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
 }
 
 /** Tipo declarado de `name` dentro de la función (texto normalizado), o null. */
@@ -66,7 +58,7 @@ export function findSizeofContenedorIssues(
       let value = n.childForFieldName("value");
       if (value?.type === "parenthesized_expression") value = value.namedChildren[0] ?? value;
       if (value?.type === "identifier") {
-        const fn = enclosingFunction(n);
+        const fn = funcionContenedora(n);
         const type = fn ? declaredTypeOf(fn, value.text) : null;
         if (type && isHeapBackedContainerType(type)) {
           findings.push({

@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 import { LECTURAS } from "./funcionesDeES";
 
 // Regla de NORMATIVA (no heurística), hermana de memcpy-string-data-prohibido
@@ -24,15 +25,6 @@ const IO_FUNCS = LECTURAS;
 // — ahí SÍ está permitido .data(). (Corregido: la primera versión
 // prohibía las ocho por igual, sin justificación técnica para las
 // cuatro de escritura.)
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 function stringVarNames(functionNode: Parser.SyntaxNode): Set<string> {
   const names = new Set<string>();
@@ -101,7 +93,7 @@ export function findIoStringDataProhibitedIssues(
         const args = n.childForFieldName("arguments");
         const buf = args?.namedChildren[1];
         if (buf) {
-          const fn = enclosingFunction(n);
+          const fn = funcionContenedora(n);
           if (fn) {
             const strings = stringVarNames(fn);
             const name = stringDataCallTarget(buf, strings);

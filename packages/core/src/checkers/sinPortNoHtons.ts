@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { macrosDelFichero } from "./byteswapSobreValorSinTipo";
-import { nombresDeclarados } from "./scopeResolution";
+import { funcionContenedora, nombresDeclarados } from "./scopeResolution";
 
 // Este fichero implementa DOS reglas del catálogo, hermanas pero de nivel
 // distinto (por eso tienen id propio cada una y no se mezclan en un solo
@@ -344,15 +344,6 @@ function protegidoPorRamaDeEndianness(node: Parser.SyntaxNode, field: string): b
   return false;
 }
 
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
-
 /** ¿Hay, en la misma función y en una posición POSTERIOR a `node`, un
  * if_statement cuya condición mencione "endian" y cuyo cuerpo (cualquiera
  * de sus ramas) convierta `field`? Cubre el patrón "valor por defecto,
@@ -366,7 +357,7 @@ function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
  * (sería indicio real de que la conversión se sobreescribe con el valor
  * crudo después, que sí sería un bug). */
 function protegidoPorIfPosteriorDeEndianness(node: Parser.SyntaxNode, field: string): boolean {
-  const fn = enclosingFunction(node);
+  const fn = funcionContenedora(node);
   if (!fn) return false;
 
   let protegido = false;
@@ -424,7 +415,7 @@ function valorYaConvertidoEnVariableOrigen(
   if (v.type === "parenthesized_expression") v = v.namedChildren[0] ?? v;
   const name = claveDeOrigen(v);
   if (!name) return false;
-  const fn = enclosingFunction(sinPortAssign);
+  const fn = funcionContenedora(sinPortAssign);
   if (!fn) return false;
 
   let convertido = false;

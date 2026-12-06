@@ -1,5 +1,5 @@
 import Parser from "web-tree-sitter";
-import { declaracionVigente } from "./scopeResolution";
+import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 import { ESCRITURAS } from "./funcionesDeES";
 import { ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
 
@@ -140,15 +140,6 @@ const MEMCPY_QUERY = `
     .)
 ) @call
 `;
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 // Patrón de identificador C++ Unicode-consciente: los estudiantes son
 // españoles y usan `tamaño`, `posición`, `número`… La `ñ` y las vocales
@@ -399,7 +390,7 @@ export function findRepeatedDestinationIssues(
     if (!funcNode || !arg0 || !arg1 || !callNode) continue;
     if (!/(^|::)memcpy$/.test(funcNode.text)) continue;
 
-    const fn = enclosingFunction(callNode);
+    const fn = funcionContenedora(callNode);
     if (!fn) continue;
 
     calls.push({
@@ -441,7 +432,7 @@ export function findRepeatedDestinationIssues(
         continue;
       }
 
-      const fn = enclosingFunction(c.dstNode);
+      const fn = funcionContenedora(c.dstNode);
       const offsetName = trailingOffsetVarName(c.dstText);
       const baseName = identificadorBase(c.dstNode);
 

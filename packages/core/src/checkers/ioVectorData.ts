@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 import { LECTURAS } from "./funcionesDeES";
 
 // Regla (nivel 1, mecánico — a diferencia de io-string-data, que es
@@ -47,15 +48,6 @@ const BYTE_ELEM = new Set([
   "byte",
   "std::byte",
 ]);
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 function isByteVectorType(typeText: string): boolean {
   const t = typeText.replace(/\s+/g, "");
@@ -143,7 +135,7 @@ export function findIoVectorDataIssues(tree: Parser.Tree, _language: Parser.Lang
         else if (bare === "memcpy") dest = args?.namedChildren[0];
 
         if (dest) {
-          const fn = enclosingFunction(n);
+          const fn = funcionContenedora(n);
           if (fn) {
             const vectors = emptyByteVectorNames(fn);
             const name = vectorDataTarget(dest, vectors);

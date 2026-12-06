@@ -39,15 +39,6 @@ export interface Finding {
   message: string;
 }
 
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
-
 interface AcceptCall {
   listenSocketName: string;
   startIndex: number;

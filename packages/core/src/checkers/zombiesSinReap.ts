@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
 import { dentroDeLaRamaDelHijo, variablesDeFork } from "./ramasDeFork";
 
@@ -62,15 +63,6 @@ export interface Finding {
   startIndex: number;
   endIndex: number;
   message: string;
-}
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
 }
 
 function findCalls(root: Parser.SyntaxNode, names: string[]): Parser.SyntaxNode[] {
@@ -231,7 +223,7 @@ function clasificadorDeUso(
           // Cualquier otro uso (puntero, hilo...): no se sabe quién la ejecuta.
           return !esManejadoraDeOtraSenal(id);
         }
-        const contenedora = enclosingFunction(llamada!);
+        const contenedora = funcionContenedora(llamada!);
         if (!contenedora) return true;
         if (dentroDeLaRamaDelHijo(llamada!, variablesDeFork(contenedora))) return false;
         const nombreContenedora = functionDefName(contenedora);
@@ -265,7 +257,7 @@ export function findZombiesSinReapIssues(
 
   const byFunction = new Map<number, Parser.SyntaxNode[]>();
   for (const call of forkCalls) {
-    const fn = enclosingFunction(call);
+    const fn = funcionContenedora(call);
     if (!fn) continue;
     const list = byFunction.get(fn.startIndex) ?? [];
     list.push(call);
@@ -273,7 +265,7 @@ export function findZombiesSinReapIssues(
   }
 
   for (const [, calls] of byFunction) {
-    const fn = enclosingFunction(calls[0])!;
+    const fn = funcionContenedora(calls[0])!;
     const esperaOtraFuncion = funcionesQueEsperan.some((inicio) => inicio !== fn.startIndex);
     if (esperaALosHijosEn(fn) || esperaOtraFuncion || handlerReaps) continue;
 

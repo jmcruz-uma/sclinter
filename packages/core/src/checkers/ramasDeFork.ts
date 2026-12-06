@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Helper COMPARTIDO (no es una regla): reconocer, dentro de una función, las
 // variables que reciben el resultado de fork() y las ramas que ejecuta solo el
@@ -244,8 +245,7 @@ export function ramasDelHijo(funcion: Parser.SyntaxNode, variables = variablesDe
 /** ¿Está `node` dentro de una rama que ejecuta solo el hijo, para alguna de
  * las variables de fork() `variables` de su función? */
 export function dentroDeLaRamaDelHijo(node: Parser.SyntaxNode, variables: Set<string>): boolean {
-  let funcion: Parser.SyntaxNode | null = node.parent;
-  while (funcion && funcion.type !== "function_definition") funcion = funcion.parent;
+  const funcion = funcionContenedora(node);
   if (!funcion) return false;
   return ramasDelHijo(funcion, variables).some(
     (r) => node.startIndex >= r.cuerpo.startIndex && node.endIndex <= r.cuerpo.endIndex

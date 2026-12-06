@@ -31,15 +31,6 @@ export interface Finding {
 
 const SEND_FUNCS = ESCRITURAS;
 
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
-
 /** Nombres declarados como std::array<T,N> dentro de la función. */
 function arrayVarNames(functionNode: Parser.SyntaxNode): Set<string> {
   const names = new Set<string>();

@@ -60,15 +60,6 @@ export interface Finding {
   message: string;
 }
 
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
-
 /** namedChildren sin los nodos `comment` (tree-sitter los incluye). */
 function realChildren(node: Parser.SyntaxNode): Parser.SyntaxNode[] {
   return node.namedChildren.filter((c) => c.type !== "comment");

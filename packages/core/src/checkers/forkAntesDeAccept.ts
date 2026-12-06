@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Regla: fork() aparece ANTES que la primera llamada a accept() en la
 // misma función. En el servidor con un proceso por conexión que se enseña
@@ -24,15 +25,6 @@ export interface Finding {
   message: string;
 }
 
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
-
 function findCalls(root: Parser.SyntaxNode, name: string): Parser.SyntaxNode[] {
   const calls: Parser.SyntaxNode[] = [];
   function walk(n: Parser.SyntaxNode) {
@@ -55,7 +47,7 @@ export function findForkAntesDeAcceptIssues(
 
   const byFunction = new Map<number, Parser.SyntaxNode[]>();
   for (const call of forkCalls) {
-    const fn = enclosingFunction(call);
+    const fn = funcionContenedora(call);
     if (!fn) continue;
     const list = byFunction.get(fn.startIndex) ?? [];
     list.push(call);
@@ -63,7 +55,7 @@ export function findForkAntesDeAcceptIssues(
   }
 
   for (const [, calls] of byFunction) {
-    const fn = enclosingFunction(calls[0])!;
+    const fn = funcionContenedora(calls[0])!;
     const acceptCalls = findCalls(fn, "accept");
     const firstAccept = acceptCalls.length > 0 ? Math.min(...acceptCalls.map((c) => c.startIndex)) : null;
 

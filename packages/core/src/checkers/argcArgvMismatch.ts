@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
 
 // Regla: dentro de una función se valida `argc` (típicamente
@@ -106,15 +107,6 @@ const ARGV_INDEX_QUERY = `
 // Nombres de función cuya llamada abandona la función actual sin
 // remedio: tras `if (COND) { ...; exit(1); }` se sabe `!COND`.
 const EXIT_LIKE = new Set(["exit", "_exit", "_Exit", "quick_exit", "abort"]);
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 // `<` ⇄ `>`, `<=` ⇄ `>=`; `==`/`!=` no cambian. Para normalizar
 // `K <op> argc` a la forma `argc <op> K`.
@@ -336,7 +328,7 @@ export function findArgcArgvMismatchIssues(
     if (!arr || !idx || !sub) continue;
     if (arr.text !== "argv") continue;
 
-    const fn = enclosingFunction(sub);
+    const fn = funcionContenedora(sub);
     if (!fn) continue;
 
     const n = parseInt(idx.text, 10);

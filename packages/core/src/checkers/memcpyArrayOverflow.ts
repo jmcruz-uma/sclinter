@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Regla: memcpy(array.data(), ..., n) o memcpy(..., array.data(), n)
 // donde `array` es un std::array<T, N> declarado en la misma función,
@@ -34,15 +35,6 @@ const MEMCPY_QUERY = `
     .)
 ) @call
 `;
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 /** Bytes que ocupa cada tipo de anchura fija. El texto llega sin espacios y
  * sin el prefijo `std::` (salvo `std::byte`). */
@@ -132,7 +124,7 @@ export function findMemcpyArrayOverflowIssues(
     const n = parseInt(arg2.text, 10);
     if (Number.isNaN(n)) continue;
 
-    const fn = enclosingFunction(callNode);
+    const fn = funcionContenedora(callNode);
     if (!fn) continue;
     const sizes = arraySizes(fn);
 

@@ -38,6 +38,18 @@ import Parser from "web-tree-sitter";
 // io-array-direccion-estilo, que es donde había un falso positivo medido;
 // las otras cuatro no tienen ninguno, así que se irán pasando de una en una.
 
+/** La definición de función que contiene a `node` (o el propio `node`, si
+ * ya es una), o null si está fuera de cualquier función, como una variable
+ * global. */
+export function funcionContenedora(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
+  let n: Parser.SyntaxNode | null = node;
+  while (n) {
+    if (n.type === "function_definition") return n;
+    n = n.parent;
+  }
+  return null;
+}
+
 /** Todos los identificadores que declara una `declaration` o una
  * `parameter_declaration`. OJO: `uint8_t TIPO, id_SLOT;` produce DOS campos
  * `declarator` hermanos y `childForFieldName("declarator")` devuelve solo el

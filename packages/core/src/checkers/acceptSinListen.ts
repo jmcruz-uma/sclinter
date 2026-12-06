@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
-import { declaracionVigente } from "./scopeResolution";
+import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 
 // Regla: se llama a accept(...) sin que antes se haya llamado a listen(...).
 // Comprobación de orden textual: posición de listen() < posición de accept().
@@ -30,15 +30,6 @@ export interface Finding {
   startIndex: number;
   endIndex: number;
   message: string;
-}
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
 }
 
 /** Todas las llamadas a `name` dentro del árbol, con su posición. */
@@ -105,7 +96,7 @@ export function findAcceptSinListenIssues(
   }
 
   for (const acceptCall of acceptCalls) {
-    const fn = enclosingFunction(acceptCall);
+    const fn = funcionContenedora(acceptCall);
     if (!fn) continue;
 
     const listenAntes = findCalls(fn, "listen").some((c) => c.startIndex < acceptCall.startIndex);

@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Regla de NORMATIVA de la asignatura, no de detección de bug: escribir
 // con memcpy en std::string.data() está prohibido siempre, exista o no
@@ -35,15 +36,6 @@ const MEMCPY_QUERY = `
     .)
 ) @call
 `;
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 /** Nombres declarados como std::string dentro de la función. */
 function stringVarNames(functionNode: Parser.SyntaxNode): Set<string> {
@@ -120,7 +112,7 @@ export function findMemcpyStringDataProhibitedIssues(
     if (!funcNode || !arg0 || !arg1 || !callNode) continue;
     if (!/(^|::)memcpy$/.test(funcNode.text)) continue;
 
-    const fn = enclosingFunction(callNode);
+    const fn = funcionContenedora(callNode);
     if (!fn) continue;
     const strings = stringVarNames(fn);
 

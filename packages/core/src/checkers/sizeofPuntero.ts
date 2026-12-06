@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Regla: sizeof(X) donde X es un puntero — o bien una expresión &algo
 // (siempre puntero, sin excepción en C++), o bien un identificador cuyo
@@ -23,15 +24,6 @@ export interface Finding {
   startIndex: number;
   endIndex: number;
   message: string;
-}
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
 }
 
 /** ¿El tipo declarado de `name` en la función contiene un pointer_declarator en algún nivel? */
@@ -98,7 +90,7 @@ export function findSizeofPunteroIssues(
             `¿Querías el tamaño de ese objeto?`,
         });
       } else if (value?.type === "identifier") {
-        const fn = enclosingFunction(n);
+        const fn = funcionContenedora(n);
         const clase = fn ? declaredTypeIsPointer(fn, value.text) : null;
         if (clase === "puntero") {
           findings.push({

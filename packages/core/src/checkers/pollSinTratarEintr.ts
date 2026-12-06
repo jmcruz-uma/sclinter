@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { funcionContenedora } from "./scopeResolution";
 
 // Regla (concepto, perfil «nombra»: el mensaje nombra el concepto sin dar la
 // solución): una llamada a poll() o select() que no se vuelve a hacer cuando
@@ -58,15 +59,6 @@ const LLAMADAS = ["poll", "select"];
 
 function nombreLlamado(call: Parser.SyntaxNode): string | undefined {
   return call.childForFieldName("function")?.text.replace(/\s+/g, "").replace(/^.*::/, "");
-}
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
 }
 
 function recorrer(root: Parser.SyntaxNode, visita: (n: Parser.SyntaxNode) => void): void {
@@ -345,7 +337,7 @@ export function findPollSinTratarEintrIssues(
     if (n.type !== "call_expression") return;
     const nombre = nombreLlamado(n);
     if (!nombre || !LLAMADAS.includes(nombre)) return;
-    const fn = enclosingFunction(n);
+    const fn = funcionContenedora(n);
     if (!fn || seTrata(n, fn)) return;
     findings.push({
       startIndex: n.startIndex,
