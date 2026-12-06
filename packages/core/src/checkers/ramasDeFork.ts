@@ -94,20 +94,25 @@ export function variablesDeFork(funcion: Parser.SyntaxNode): Set<string> {
   return nombres;
 }
 
-type Clase = "negativo" | "cero" | "positivo";
+export type Clase = "negativo" | "cero" | "positivo";
 const TODAS: Clase[] = ["negativo", "cero", "positivo"];
 
 /** ¿Es `n` la variable `nombre` (o el elemento o campo con ese texto), sola,
- * entre paréntesis o recibiendo el resultado de fork() (`(pid = fork())`)?
- * Con FORK_SIN_GUARDAR, ¿es `n` la propia llamada a fork()? */
-function esLaVariable(n: Parser.SyntaxNode | null, nombre: string): boolean {
+ * entre paréntesis o recibiendo un valor que cumple `esOrigen` (por defecto,
+ * el resultado de fork(), como en `(pid = fork())`)? Con FORK_SIN_GUARDAR,
+ * ¿es `n` la propia llamada a fork()? */
+function esLaVariable(
+  n: Parser.SyntaxNode | null,
+  nombre: string,
+  esOrigen: (valor: Parser.SyntaxNode | null) => boolean = esLlamadaAFork
+): boolean {
   while (n?.type === "parenthesized_expression") n = n.namedChildren[0] ?? null;
   if (!n) return false;
   if (nombre === FORK_SIN_GUARDAR) return esLlamadaAFork(n);
   if (esLugar(n)) return textoDelLugar(n) === nombre;
   if (n.type === "assignment_expression" && n.childForFieldName("operator")?.text === "=") {
     const izq = n.childForFieldName("left");
-    return !!izq && textoDelLugar(izq) === nombre && esLlamadaAFork(n.childForFieldName("right"));
+    return !!izq && textoDelLugar(izq) === nombre && esOrigen(n.childForFieldName("right"));
   }
   return false;
 }
@@ -141,19 +146,22 @@ const INVERSO: Record<string, string> = { "==": "==", "!=": "!=", "<": ">", "<="
 
 /** Clases de valores de `nombre` con las que la condición puede ser cierta y
  * con las que puede ser falsa, o null si la condición no compara `nombre` con
- * un número. */
-function clasesDeLaCondicion(
+ * un número. Sirve para cualquier variable entera; `esOrigen` dice qué
+ * valores asignados dentro de la condición se reconocen, como en
+ * `(pid = fork()) == 0` (ver esLaVariable). */
+export function clasesDeLaCondicion(
   condicion: Parser.SyntaxNode | null,
-  nombre: string
+  nombre: string,
+  esOrigen: (valor: Parser.SyntaxNode | null) => boolean = esLlamadaAFork
 ): { cierta: Set<Clase>; falsa: Set<Clase> } | null {
   let c = condicion?.type === "condition_clause" ? condicion.namedChildren[0] ?? null : condicion;
   while (c?.type === "parenthesized_expression") c = c.namedChildren[0] ?? null;
   if (!c) return null;
-  if (esLaVariable(c, nombre)) {
+  if (esLaVariable(c, nombre, esOrigen)) {
     return { cierta: new Set(["negativo", "positivo"]), falsa: new Set(["cero"]) };
   }
   if (c.type === "unary_expression" && c.childForFieldName("operator")?.text === "!") {
-    if (!esLaVariable(c.childForFieldName("argument"), nombre)) return null;
+    if (!esLaVariable(c.childForFieldName("argument"), nombre, esOrigen)) return null;
     return { cierta: new Set(["cero"]), falsa: new Set(["negativo", "positivo"]) };
   }
   if (c.type !== "binary_expression") return null;
@@ -162,8 +170,8 @@ function clasesDeLaCondicion(
   const izq = c.childForFieldName("left");
   const der = c.childForFieldName("right");
   let k: number | null;
-  if (esLaVariable(izq, nombre)) k = valorEntero(der);
-  else if (esLaVariable(der, nombre)) {
+  if (esLaVariable(izq, nombre, esOrigen)) k = valorEntero(der);
+  else if (esLaVariable(der, nombre, esOrigen)) {
     k = valorEntero(izq);
     op = INVERSO[op];
   } else return null;

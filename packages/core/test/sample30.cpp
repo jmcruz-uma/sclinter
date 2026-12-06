@@ -13,4 +13,5 @@ void f(int sd, struct sockaddr* addr, socklen_t* len) {
     int csd = accept(sd, addr, len);
     char buf[64];
     readn(sd, buf, sizeof(buf)); // bug: debería ser csd, y "readn" ni está en IO_FUNCS
+    close(csd);
 }

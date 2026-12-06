@@ -9,13 +9,13 @@
 void bug_accept_sin_listen(struct sockaddr* addr, socklen_t* len) {
     int sd = socket(AF_INET, SOCK_STREAM, 0);
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
 }
 
 void bien_accept_con_listen(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
 }
 
 // El listen() está dentro de una función propia llamada antes del accept(),
@@ -33,14 +33,14 @@ int crear_servidor() {
 void bien_listen_en_funcion_propia(struct sockaddr* addr, socklen_t* len) {
     int sd = crear_servidor();
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
 }
 
 // El socket llega como parámetro: lo preparó quien llama (el fichero tiene
 // listen()). No debe avisar.
 void bien_socket_parametro(int lfd, struct sockaddr* addr, socklen_t* len) {
     int csd = accept(lfd, addr, len);
-    (void)csd;
+    close(csd);
 }
 
 // Control: la función propia llamada antes no hace listen(). Debe avisar.
@@ -51,7 +51,7 @@ int solo_socket() {
 void bug_funcion_propia_sin_listen(struct sockaddr* addr, socklen_t* len) {
     int sd = solo_socket();
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
 }
 
 // Control: la función que hace listen() se llama DESPUÉS del accept().
@@ -60,7 +60,7 @@ void bug_listen_despues_de_accept(struct sockaddr* addr, socklen_t* len) {
     int sd = socket(AF_INET, SOCK_STREAM, 0);
     int csd = accept(sd, addr, len);
     preparar_escucha(sd);
-    (void)csd;
+    close(csd);
 }
 
 // --- leer/escribir con el socket de escucha en vez del aceptado ---
@@ -71,6 +71,7 @@ void bug_lectura_socket_escucha(int sd, struct sockaddr* addr, socklen_t* len) {
     char buf[64];
     // Bug: debería ser csd, no sd.
     read(sd, buf, sizeof(buf));
+    close(csd);
 }
 
 void bien_lectura_socket_aceptado(int sd, struct sockaddr* addr, socklen_t* len) {
@@ -78,6 +79,7 @@ void bien_lectura_socket_aceptado(int sd, struct sockaddr* addr, socklen_t* len)
     int csd = accept(sd, addr, len);
     char buf[64];
     read(csd, buf, sizeof(buf));
+    close(csd);
 }
 
 // --- fork() antes de accept() ---
@@ -87,7 +89,7 @@ void bug_fork_antes_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
     pid_t pid = fork();
     if (pid == 0) {
         int csd = accept(sd, addr, len);
-        (void)csd;
+        close(csd);
     }
 }
 
@@ -96,6 +98,6 @@ void bien_fork_despues_de_accept(int sd, struct sockaddr* addr, socklen_t* len) 
     int csd = accept(sd, addr, len);
     pid_t pid = fork();
     if (pid == 0) {
-        (void)csd;
+        close(csd);
     }
 }

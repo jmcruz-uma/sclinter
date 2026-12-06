@@ -13,6 +13,7 @@ void bug_alias_directo(int sd, struct sockaddr* addr, socklen_t* len) {
     int aux = sd;               // alias del socket de escucha
     char buf[64];
     read(aux, buf, sizeof(buf)); // bug: debería ser csd
+    close(csd);
 }
 
 void bien_alias_de_csd(int sd, struct sockaddr* addr, socklen_t* len) {
@@ -21,6 +22,7 @@ void bien_alias_de_csd(int sd, struct sockaddr* addr, socklen_t* len) {
     int conectado = csd;         // alias del socket CONECTADO, no del de escucha
     char buf[64];
     read(conectado, buf, sizeof(buf)); // correcto
+    close(csd);
 }
 
 // --- Paso a una función propia que lo usa para E/S ---
@@ -34,12 +36,14 @@ void bug_paso_a_funcion_propia(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
     manejar_conexion(sd, addr, len); // bug: se pasa el de escucha, no csd
+    close(csd);
 }
 
 void bien_paso_a_funcion_propia(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
     manejar_conexion(csd, addr, len); // correcto
+    close(csd);
 }
 
 void bien_paso_antes_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
@@ -61,7 +65,7 @@ void reenviar_a_todos(const int* fds, int n, int sd_conexion, const char* msg) {
 void bien_paso_solo_para_comparar(int sd, int* fds, int n, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
     reenviar_a_todos(fds, n, sd, "mensaje");
 }
 
@@ -73,7 +77,7 @@ void cerrar_servidor(int fd) {
 void bien_paso_para_cerrar(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
     cerrar_servidor(sd);
 }
 
@@ -87,7 +91,7 @@ void responder_con_copia(int fd) {
 void bug_paso_y_copia_en_la_funcion(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
     responder_con_copia(sd);
 }
 
@@ -99,7 +103,7 @@ void atender_cliente(int fd) {
 void bug_paso_en_cadena(int sd, struct sockaddr* addr, socklen_t* len) {
     listen(sd, 5);
     int csd = accept(sd, addr, len);
-    (void)csd;
+    close(csd);
     atender_cliente(sd);
 }
 

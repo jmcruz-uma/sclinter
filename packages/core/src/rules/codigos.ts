@@ -71,6 +71,7 @@ export const CODIGOS: Record<string, string> = {
   "read-desde-teclado": "SC41",
   "read-n-en-teclado": "SC42",
   "accept-sin-listen": "SC43",
+  "accept-sin-close": "SC44",
 
   // SC50–SC59 · Procesos y señales
   "hijo-sin-terminar": "SC50",

@@ -1,4 +1,5 @@
 #include <sys/socket.h>
+#include <unistd.h>
 
 // sample55 — accept-sin-listen (SC43): el socket del accept() es un parámetro
 // y el fichero no tiene ningún listen().
@@ -14,5 +15,5 @@
 // Debe avisar.
 void bug_parametro_sin_listen_en_fichero(int lfd, struct sockaddr* addr, socklen_t* len) {
     int csd = accept(lfd, addr, len);
-    (void)csd;
+    close(csd);
 }

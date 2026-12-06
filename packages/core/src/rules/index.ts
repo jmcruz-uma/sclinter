@@ -13,6 +13,7 @@ import { findSinPortNoHtonsIssues, findConversionEscondidaEnMacroIssues } from "
 import { findByteswapSobreValorSinTipoIssues } from "../checkers/byteswapSobreValorSinTipo";
 import { findEnvioDeBufferSinRellenarIssues } from "../checkers/envioDeBufferSinRellenar";
 import { findAcceptSinListenIssues } from "../checkers/acceptSinListen";
+import { findAcceptSinCloseIssues } from "../checkers/acceptSinClose";
 import { findEntradaSalidaConSocketEscuchaIssues } from "../checkers/entradaSalidaConSocketEscucha";
 import { findForkAntesDeAcceptIssues } from "../checkers/forkAntesDeAccept";
 import { findZombiesSinReapIssues } from "../checkers/zombiesSinReap";
@@ -153,6 +154,12 @@ export const RULES: Rule[] = [
     titulo: "accept() sin listen() previo, ni en la función ni en una función propia llamada antes — mensaje sutil",
     resumen: "Posible socket de conexión mal preparado para aceptar clientes",
     run: findAcceptSinListenIssues,
+  },
+  {
+    id: "accept-sin-close",
+    titulo: "el descriptor que devuelve accept() no lo cierra ningún close(), solo lo cierra el hijo en un servidor con fork(), o solo se cierra después del bucle que acepta",
+    resumen: "Socket de datos sin cerrar, o cerrado solo por el hijo o después del bucle",
+    run: findAcceptSinCloseIssues,
   },
   {
     id: "entrada-salida-con-socket-escucha",
