@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { funcionContenedora } from "./scopeResolution";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
+import { hallazgosDeBuclesHastaArgc } from "./argvEnBucleHastaArgc";
 
 // Regla: dentro de una función se valida `argc` (típicamente
 // `if (argc != K) return;` o `if (argc < K) return;`) pero después se
@@ -448,6 +449,10 @@ export function findArgcArgvMismatchIssues(
       });
     }
   }
+
+  // Bucles cuyo límite es argc y que en la última vuelta leen argv[argc] o
+  // más allá (ver checkers/argvEnBucleHastaArgc.ts).
+  findings.push(...hallazgosDeBuclesHastaArgc(tree.rootNode));
 
   return findings;
 }

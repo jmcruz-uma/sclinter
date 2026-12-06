@@ -151,3 +151,108 @@ int construccion_entre_parentesis_comprobada(int argc, char* argv[]) {
     (void)d;
     return 0;
 }
+
+// ============================================================
+// Bucles cuyo límite es argc
+// ============================================================
+
+// CONTROL que SÍ debe avisar (una sola vez, aunque haya dos accesos): con
+// i < argc, en la última vuelta i vale argc - 1 y se lee argv[argc].
+std::size_t bucle_menor_que_argc_con_i_mas_1(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (int i = 1; i < argc; i++) {
+        total += std::string(argv[i + 1]).size();
+        std::string copia = argv[i + 1];
+        (void)copia;
+    }
+    return total;
+}
+
+// CONTROL que SÍ debe avisar: con i <= argc, se lee argv[argc] con argv[i].
+std::size_t bucle_menor_o_igual_que_argc(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (int i = 1; i <= argc; i++) {
+        std::string texto = argv[i];
+        total += texto.size();
+    }
+    return total;
+}
+
+// CONTROL que SÍ debe avisar: el mismo bucle, con la construcción entre
+// paréntesis.
+std::size_t bucle_menor_o_igual_con_parentesis(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (int i = 1; i <= argc; ++i) {
+        std::string texto(argv[i]);
+        total += texto.size();
+    }
+    return total;
+}
+
+// CONTROL que SÍ debe avisar: argv[i + 2] llega hasta argv[argc + 1].
+std::size_t bucle_que_se_pasa_dos(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (int i = 0; argc > i; i += 1) {
+        std::string texto = argv[i + 2];
+        total += texto.size();
+    }
+    return total;
+}
+
+// CONTROL que NO debe avisar: el recorrido de siempre.
+std::size_t bucle_correcto(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (int i = 1; i < argc; i++) {
+        std::string texto = argv[i];
+        total += texto.size();
+    }
+    return total;
+}
+
+// CONTROL que NO debe avisar: el índice va uno por delante y el límite,
+// uno por detrás.
+std::size_t bucle_correcto_desplazado(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (std::size_t i = 0; i < (std::size_t)argc - 1; i++) {
+        std::string texto = argv[i + 1];
+        total += texto.size();
+    }
+    for (int j = 1; j <= argc - 1; j++) {
+        std::string texto = argv[j];
+        total += texto.size();
+    }
+    return total;
+}
+
+// CONTROL que NO debe avisar: el acceso adelantado está protegido por una
+// comprobación de argc.
+int bucle_con_opcion_protegida(int argc, char* argv[]) {
+    int puerto = 0;
+    for (int i = 1; i < argc; i++) {
+        if (std::string(argv[i]) == "-p" && i + 1 < argc) {
+            puerto = std::stoi(argv[i + 1]);
+        }
+    }
+    return puerto;
+}
+
+// CONTROL que NO debe avisar: sizeof() no lee argv[i].
+std::size_t bucle_solo_con_sizeof(int argc, char* argv[]) {
+    std::size_t total = 0;
+    for (int i = 1; i <= argc; i++) {
+        total += sizeof(argv[i]);
+    }
+    return total;
+}
+
+// CONTROL que NO debe avisar: el cuerpo también avanza i, así que no se sabe
+// qué valores toma.
+int bucle_que_avanza_dentro(int argc, char* argv[]) {
+    int puerto = 0;
+    for (int i = 1; i < argc; i++) {
+        if (std::string(argv[i]) == "-p") {
+            puerto = std::stoi(argv[++i]);
+        }
+    }
+    return puerto;
+}
