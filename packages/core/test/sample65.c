@@ -1,7 +1,7 @@
-// sample65 — struct-sin-static-assert en C. No cabe en sample20.cpp porque
-// el lenguaje lo decide la extensión del fichero, y estas formas solo
-// existen en C: la palabra clave _Static_assert y el nombre del tipo
-// escrito con `struct` delante.
+// sample65 — struct-sin-static-assert y struct-con-contenedor-direccion en
+// C. No cabe en sample20.cpp ni en sample49.cpp porque el lenguaje lo decide
+// la extensión del fichero, y estas formas son las de C: la palabra clave
+// _Static_assert y el nombre del tipo escrito con `struct` delante.
 #include <assert.h>
 #include <stdint.h>
 #include <unistd.h>
@@ -43,4 +43,16 @@ void bug_sin_static_assert(int sd) {
     struct pdu_sin_comprobar primera = {1, 2}, segunda = {3, 4};
     (void)primera;
     write_n(sd, &segunda, sizeof(segunda));
+}
+
+// Avisa struct-con-contenedor-direccion, y no struct-sin-static-assert: la
+// estructura tiene un campo puntero y no se puede enviar entera.
+struct pdu_con_puntero {
+    uint16_t longitud;
+    char *texto;
+};
+
+void bug_estructura_con_puntero(int sd) {
+    struct pdu_con_puntero pdu = {3, "abc"};
+    write_n(sd, &pdu, sizeof(pdu));
 }

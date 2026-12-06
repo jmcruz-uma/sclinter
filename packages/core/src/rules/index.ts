@@ -244,7 +244,7 @@ export const RULES: Rule[] = [
   {
     id: "struct-con-contenedor-direccion",
     titulo: "&struct propio (con campo std::string/std::vector) en memcpy/read/write y afines",
-    resumen: "Estructura con campos std::string o std::vector copiada o enviada entera",
+    resumen: "Estructura con campos string, vector o puntero copiada o enviada entera",
     run: findStructConContenedorDireccionIssues,
   },
   {

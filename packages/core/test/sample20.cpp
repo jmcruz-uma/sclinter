@@ -185,3 +185,18 @@ void bug_recibe_por_puntero(int sd) {
 void bien_puntero_verificado(int sd, const PduTypedefVerificado* p) {
     write_n(sd, p, sizeof(*p));
 }
+
+// --- estructura con un campo puntero ---
+
+// NO debe avisar esta regla: la estructura tiene un campo puntero y no se
+// puede enviar entera, que es lo que avisa struct-con-contenedor-direccion.
+// Un static_assert no lo arreglaría.
+struct PduConPuntero {
+    uint16_t tam;
+    char* nombre;
+};
+
+void estructura_con_puntero(int sd) {
+    PduConPuntero pdu{};
+    write_n(sd, &pdu, sizeof(pdu));
+}

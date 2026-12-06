@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 #include <sys/types.h>
+#include <unistd.h>
+#include <array>
 
 // sample49 — struct-con-contenedor-direccion con resolución de ÁMBITO.
 // Cuarta regla de la familia que adopta checkers/scopeResolution.ts
@@ -105,6 +107,66 @@ void dos_structs_en_una_declaracion(int fd) {
     Pdu uno, dos;
     read_n(fd, &uno, 8);
     read_n(fd, &dos, 8);
+}
+
+// ============================================================
+// Formas de pasar la estructura (compartidas con struct-sin-static-assert)
+// ============================================================
+
+// AVISA: estructura anónima con typedef.
+typedef struct {
+    uint16_t longitud;
+    std::string texto;
+} PduTypedef;
+
+void typedef_anonimo(int fd) {
+    PduTypedef pdu;
+    read_n(fd, &pdu, 8);
+}
+
+// AVISA: declarada con `struct` delante, como en C.
+void declarada_con_struct(int fd) {
+    struct Pdu pdu;
+    read_n(fd, &pdu, 8);
+}
+
+// AVISA: .data() de un std::vector y de un std::array de estas estructuras.
+void contenedores_de_estructuras(int fd) {
+    std::vector<PduTypedef> lista(4);
+    read_n(fd, lista.data(), 4 * sizeof(PduTypedef));
+    std::array<Pdu, 4> otra;
+    write(fd, otra.data(), sizeof(otra));
+}
+
+// AVISA: array de C pasado sin & y dirección de un elemento.
+void array_de_c(int fd, int i) {
+    Pdu lista[4];
+    write(fd, lista, sizeof(lista));
+    write(fd, &lista[i], sizeof(Pdu));
+}
+
+// AVISA: dentro de un cast.
+void dentro_de_un_cast(int fd) {
+    Pdu pdu;
+    write(fd, (char*)&pdu, sizeof(pdu));
+}
+
+// AVISA: puntero a la estructura pasado tal cual.
+void puntero_tal_cual(int fd, const PduConPuntero* p) {
+    write(fd, p, sizeof(*p));
+}
+
+// CALLA: &p es la dirección del puntero, no la de una estructura.
+void direccion_del_puntero(int fd, Pdu* p) {
+    write(fd, &p, sizeof(p));
+}
+
+// AVISA: variable global.
+Pdu pdu_global;
+
+void variable_global(int fd) {
+    memcpy(&pdu_global, "abc", 3);
+    (void)fd;
 }
 
 int main() {
