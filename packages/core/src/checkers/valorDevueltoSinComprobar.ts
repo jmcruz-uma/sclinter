@@ -27,9 +27,11 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //     (`r = bind(...); r = listen(...);`).
 // No se avisa si el valor se usa de cualquier forma, aunque no se compare con
 // -1 (`buf[n] = 0`), porque entonces habría que adivinar qué se quería
-// comprobar. Tampoco si se guarda en una variable global, en un parámetro
-// (puede ser una referencia que lee quien llama), en un campo o en un
-// elemento, ni si se descarta de forma explícita con `(void)`.
+// comprobar; pasarlo al construir un objeto con paréntesis
+// (`std::thread t(atender, c);`) también es usarlo. Tampoco si se guarda en
+// una variable global, en un parámetro (puede ser una referencia que lee
+// quien llama), en un campo o en un elemento, ni si se descarta de forma
+// explícita con `(void)`.
 //
 // FORK(). Además de los tres casos anteriores, se avisa si el resultado se
 // compara sin guardarlo (`if (fork() == 0)`, `switch (fork())`): el padre se
@@ -96,6 +98,23 @@ function soloSeEscribe(id: Parser.SyntaxNode): boolean {
     p.childForFieldName("left")?.id === id.id &&
     p.childForFieldName("operator")?.text === "="
   );
+}
+
+/** ¿Es `n` un argumento que tree-sitter ha tomado por un tipo? Un objeto
+ * construido con paréntesis y argumentos que son solo nombres,
+ * `std::thread t(atender, c);` o `std::string s(buf, n);`, se lee como la
+ * declaración de una función `t` o `s` cuyos parámetros son de tipo `c`, `buf`
+ * o `n`, también dentro de otra llamada (`std::ref(c)`). Esos nombres son
+ * lecturas de la variable. */
+function esArgumentoLeidoComoTipo(n: Parser.SyntaxNode): boolean {
+  if (n.type !== "type_identifier") return false;
+  for (let h = n, p = n.parent; p; h = p, p = p.parent) {
+    if (p.type === "function_declarator") {
+      return p.childForFieldName("parameters")?.id === h.id && p.parent?.type === "declaration";
+    }
+    if (p.type === "declaration" || p.type === "compound_statement" || p.type === "function_definition") return false;
+  }
+  return false;
 }
 
 /** Funciones registradas como manejadoras de señal en el fichero. */
@@ -216,7 +235,7 @@ function analiza(tree: Parser.Tree): Aviso[] {
     let leida = false;
     (function walk(n: Parser.SyntaxNode) {
       if (leida) return;
-      if (n.type === "identifier" && n.text === v && !soloSeEscribe(n)) {
+      if ((n.type === "identifier" || esArgumentoLeidoComoTipo(n)) && n.text === v && !soloSeEscribe(n)) {
         const vigente = declaracionVigente(n, v);
         if (!vigente || vigente.startIndex === decl.startIndex) leida = true;
       }

@@ -11,6 +11,9 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstdio>
+#include <functional>
+#include <string>
+#include <thread>
 
 ssize_t read_n(int fd, void *buf, size_t n) {
     size_t hechos = 0;
@@ -163,6 +166,50 @@ void ok_pipe() {
     if (pipe(fds) < 0) exit(1);
     close(fds[0]);
     close(fds[1]);
+}
+
+// --- SC45: el valor se pasa al construir un objeto con paréntesis ---
+// tree-sitter lee `std::thread t(atender_y_cerrar, c);` como la declaración de
+// una función, y los argumentos le salen como tipos.
+
+void atender_y_cerrar(int c) {
+    close(c);
+}
+
+// (r) CONTROL: el descriptor se pasa a una hebra -> no avisa
+void ok_pasado_a_una_hebra(int sd) {
+    int c = accept(sd, nullptr, nullptr);
+    std::thread t(atender_y_cerrar, c);
+    t.detach();
+}
+
+// (s) CONTROL: lo mismo con std::jthread -> no avisa
+void ok_pasado_a_una_jthread(int sd) {
+    int c = accept(sd, nullptr, nullptr);
+    std::jthread t(atender_y_cerrar, c);
+}
+
+// (t) CONTROL: el descriptor se pasa con std::ref -> no avisa
+void ok_pasado_con_ref(int sd) {
+    int c = accept(sd, nullptr, nullptr);
+    std::thread t(atender_y_cerrar, std::ref(c));
+    t.join();
+}
+
+// (u) CONTROL: los bytes leídos se usan para construir una cadena -> no avisa
+std::string ok_cadena_con_los_bytes_leidos(int fd) {
+    char buf[100];
+    ssize_t n = read(fd, buf, sizeof(buf));
+    std::string s(buf, n);
+    return s;
+}
+
+// (v) La cadena se construye sin usar el valor guardado -> SÍ avisa
+std::string mal_cadena_sin_los_bytes_leidos(int fd) {
+    char buf[100] = {0};
+    ssize_t n = read(fd, buf, sizeof(buf));
+    std::string s(buf, sizeof(buf));
+    return s;
 }
 
 int main() {
