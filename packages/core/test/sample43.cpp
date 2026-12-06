@@ -134,3 +134,20 @@ int guarda_con_funcion_que_vuelve(int argc, char* argv[]) {
     (void)d;
     return 0;
 }
+
+// CONTROL que SÍ debe avisar: `std::string d(argv[2]);` lo analiza el
+// árbol como la declaración de una función, pero es el mismo acceso a
+// argv[2], y nada comprueba argc.
+int construccion_entre_parentesis_sin_comprobar(int argc, char* argv[]) {
+    std::string d(argv[2]);
+    (void)d;
+    return argc;
+}
+
+// CONTROL que NO debe avisar: la misma construcción, con argc comprobado.
+int construccion_entre_parentesis_comprobada(int argc, char* argv[]) {
+    if (argc != 3) return 1;
+    std::string d(argv[2]);
+    (void)d;
+    return 0;
+}

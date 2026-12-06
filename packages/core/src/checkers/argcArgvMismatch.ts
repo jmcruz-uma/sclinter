@@ -321,17 +321,41 @@ export function findArgcArgvMismatchIssues(
     return resultado;
   }
 
+  // Cada acceso `argv[N]`, con el nodo que lo contiene y el índice.
+  const accesos: { sub: Parser.SyntaxNode; n: number }[] = [];
   for (const match of idxQuery.matches(tree.rootNode)) {
     const arr = match.captures.find((c) => c.name === "arr")?.node;
     const idx = match.captures.find((c) => c.name === "idx")?.node;
     const sub = match.captures.find((c) => c.name === "sub")?.node;
     if (!arr || !idx || !sub) continue;
     if (arr.text !== "argv") continue;
+    accesos.push({ sub, n: parseInt(idx.text, 10) });
+  }
+  // `std::string s(argv[2]);` se analiza como la declaración de una función
+  // `s` con un parámetro de tipo `argv` y declarador `[2]`, así que no hay
+  // ningún subscript_expression. Se reconoce por esa forma, y solo cuando la
+  // lista de parámetros es la de una declaración: en una definición o en un
+  // prototipo de verdad, `argv` no puede ser el nombre de un tipo.
+  for (const pd of tree.rootNode.descendantsOfType("parameter_declaration")) {
+    const tipo = pd.childForFieldName("type");
+    const decl = pd.childForFieldName("declarator");
+    const size = decl?.type === "abstract_array_declarator" ? decl.childForFieldName("size") : null;
+    if (tipo?.type !== "type_identifier" || tipo.text !== "argv" || size?.type !== "number_literal") continue;
+    const lista = pd.parent;
+    const fd = lista?.parent;
+    if (
+      lista?.type !== "parameter_list" ||
+      fd?.type !== "function_declarator" ||
+      fd.childForFieldName("parameters")?.id !== lista.id ||
+      fd.parent?.type !== "declaration"
+    ) continue;
+    accesos.push({ sub: pd, n: parseInt(size.text, 10) });
+  }
 
+  for (const { sub, n } of accesos) {
     const fn = funcionContenedora(sub);
     if (!fn) continue;
 
-    const n = parseInt(idx.text, 10);
     if (Number.isNaN(n)) continue;
 
     // Cota inferior de argc garantizada en el punto del acceso: se van

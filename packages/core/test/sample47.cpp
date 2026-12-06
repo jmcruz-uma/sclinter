@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <array>
 
 // sample47 — memcpy-direccion-contenedor con resolución de ÁMBITO.
 // Segunda regla de la familia que adopta checkers/scopeResolution.ts
@@ -77,6 +78,39 @@ void contenedor_declarado_en_bloque(const uint8_t *origen, int cond) {
         std::vector<char> datos(8);
         std::memcpy(&datos, origen, 4);
     }
+}
+
+// ============================================================
+// El contenedor como ORIGEN
+// ============================================================
+
+// AVISA: se copia la representación interna del string, no sus caracteres.
+void origen_string(uint8_t *destino, const std::string &texto) {
+    std::memcpy(destino, &texto, texto.size());
+}
+
+// AVISA: lo mismo con un vector.
+void origen_vector(uint8_t *destino, const std::vector<uint8_t> &datos) {
+    std::memcpy(destino, &datos, datos.size());
+}
+
+// Silencio: en un std::array, &datos y datos.data() son la misma dirección.
+void origen_array(uint8_t *destino, const std::array<uint8_t, 4> &datos) {
+    std::memcpy(destino, &datos, datos.size());
+}
+
+// Silencio: el uint32_t del bloque sombrea al string de la función.
+void origen_sombreado(uint8_t *destino, int cond) {
+    std::string valor = "abcd";
+    if (cond) {
+        uint32_t valor = 7;
+        std::memcpy(destino, &valor, 4);
+    }
+}
+
+// Silencio: copiar desde .data() es lo correcto.
+void origen_bien(uint8_t *destino, const std::string &texto) {
+    std::memcpy(destino, texto.data(), texto.size());
 }
 
 int main() {

@@ -55,16 +55,25 @@ function arrayVarNames(functionNode: Parser.SyntaxNode): Set<string> {
   return names;
 }
 
-/** Para cada array, el nombre de la variable de offset usada para escribir en él (si la hay). */
-function offsetVarPerArray(functionNode: Parser.SyntaxNode, arrays: Set<string>): Map<string, string> {
-  const result = new Map<string, string>();
+/** Para cada array, las variables de offset usadas para escribir en él, en orden de aparición. */
+function offsetVarPerArray(functionNode: Parser.SyntaxNode, arrays: Set<string>): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  // Todas las candidatas de cada array, en el orden en que aparecen: un array
+  // puede indexarse con más de una variable (`mensaje[c] = ...` para
+  // rellenarlo y `mensaje[m]` en otro bucle), y quedarse solo con la última
+  // escondía el offset de verdad.
+  function anotar(arrName: string, varName: string) {
+    const lista = result.get(arrName) ?? [];
+    if (!lista.includes(varName)) lista.push(varName);
+    result.set(arrName, lista);
+  }
 
   function considerSubscript(sub: Parser.SyntaxNode) {
     const arrName = sub.childForFieldName("argument")?.text;
     const idxList = sub.namedChildren.find((c) => c.type === "subscript_argument_list");
     const idx = idxList?.namedChildren[0];
     if (arrName && arrays.has(arrName) && idx?.type === "identifier") {
-      result.set(arrName, idx.text);
+      anotar(arrName, idx.text);
     }
   }
 
@@ -79,7 +88,7 @@ function offsetVarPerArray(functionNode: Parser.SyntaxNode, arrays: Set<string>)
           const obj = func.childForFieldName("argument");
           const field = func.childForFieldName("field");
           if (field?.text === "data" && obj?.type === "identifier" && arrays.has(obj.text) && right?.type === "identifier") {
-            result.set(obj.text, right.text);
+            anotar(obj.text, right.text);
           }
         }
       }
@@ -151,8 +160,12 @@ export function findSizeEnVezDeOffsetIssues(
                   const obj = sizeFunc.childForFieldName("argument");
                   const field = sizeFunc.childForFieldName("field");
                   if (field?.text === "size" && obj?.type === "identifier" && arrays.has(obj.text)) {
-                    const offsetName = offsets.get(obj.text);
-                    if (offsetName && hasNonConstantIncrement(fn, offsetName)) {
+                    // De la última candidata hacia atrás, la primera con algún
+                    // incremento no constante.
+                    const offsetName = [...(offsets.get(obj.text) ?? [])]
+                      .reverse()
+                      .find((v) => hasNonConstantIncrement(fn, v));
+                    if (offsetName) {
                       findings.push({
                         startIndex: sizeArg.startIndex,
                         endIndex: sizeArg.endIndex,

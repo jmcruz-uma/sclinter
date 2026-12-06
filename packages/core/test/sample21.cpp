@@ -68,3 +68,41 @@ void bug_dos_arrays(int sd, const char* texto) {
     (void)write_n(sd, cabecera.data(), cabecera.size());
     (void)write_n(sd, cuerpo.data(), cuerpo.size());
 }
+
+// --- BUG: el array se indexa además con otra variable, aquí la de un for de
+// rango. El offset de verdad sigue siendo pos, y antes la otra variable lo
+// tapaba ---
+void bug_offset_con_otro_indice_despues(int sd, const char* texto) {
+    std::array<uint8_t, 2048> almacen;
+    size_t pos = 0;
+    memcpy(almacen.data() + pos, texto, strlen(texto));
+    pos += strlen(texto);
+    for (auto &m : almacen) {
+        almacen[m] = 0;
+    }
+    (void)write_n(sd, almacen.data(), almacen.size());
+}
+
+// --- BUG (control): la otra variable aparece antes que el offset ---
+void bug_offset_con_otro_indice_antes(int sd, const char* texto, size_t n) {
+    std::array<char, 2048> almacen;
+    for (size_t i = 0; i < n; i++) {
+        almacen[i] = ' ';
+    }
+    size_t pos = n;
+    memcpy(almacen.data() + pos, texto, strlen(texto));
+    pos += strlen(texto);
+    (void)write_n(sd, almacen.data(), almacen.size());
+}
+
+// --- CORRECTO: dos variables indexan el array, pero se envía el offset ---
+void bien_dos_indices_envia_el_offset(int sd, const char* texto) {
+    std::array<uint8_t, 2048> almacen;
+    size_t pos = 0;
+    memcpy(almacen.data() + pos, texto, strlen(texto));
+    pos += strlen(texto);
+    for (auto &m : almacen) {
+        almacen[m] = 0;
+    }
+    (void)write_n(sd, almacen.data(), pos);
+}

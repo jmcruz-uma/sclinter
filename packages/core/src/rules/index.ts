@@ -90,14 +90,14 @@ export const RULES: Rule[] = [
   },
   {
     id: "poll-sizeof",
-    titulo: "poll() con sizeof(...) como número de descriptores",
-    resumen: "sizeof como número de descriptores en poll()",
+    titulo: "poll() con sizeof(...) o una marca de eventos como número de descriptores",
+    resumen: "sizeof o marca de eventos como número de descriptores en poll()",
     run: findPollSizeofArgIssues,
   },
   {
     id: "memcpy-direccion-contenedor",
-    titulo: "memcpy sobre &variable de std::string o std::vector sobreescribe su representación interna (std::array queda excluido a propósito, ver checker)",
-    resumen: "memcpy sobre la dirección de un std::string o std::vector",
+    titulo: "memcpy con &variable de std::string o std::vector como destino o como origen (std::array queda excluido a propósito, ver checker)",
+    resumen: "memcpy con la dirección de un std::string o std::vector",
     run: findMemcpyContainerAddressDestinationIssues,
   },
   {

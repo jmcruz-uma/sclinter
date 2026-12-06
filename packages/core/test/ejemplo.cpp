@@ -18,6 +18,23 @@ void esperar_eventos(struct pollfd* fds) {
     (void)poll(fds, sizeof(fds), 1000);
 }
 
+void esperar_con_marca_de_eventos(struct pollfd* fds) {
+    // Bug: una marca de eventos como número de descriptores.
+    (void)poll(fds, POLLIN, -1);
+}
+
+void esperar_con_marcas_combinadas(struct pollfd* fds) {
+    // Bug: la combinación de marcas tampoco es un número de descriptores.
+    (void)poll(fds, (POLLIN | POLLPRI), -1);
+}
+
+void esperar_bien(struct pollfd* fds) {
+    // Correcto: dos descriptores, y la marca va en el campo events.
+    fds[0].events = POLLIN;
+    fds[1].events = POLLIN | POLLPRI;
+    (void)poll(fds, 2, -1);
+}
+
 void construir_pdu(char* buffer, const uint32_t& valor) {
     // Bug: sizeof del puntero, no del valor real.
     std::memcpy(buffer, &valor, sizeof(buffer));

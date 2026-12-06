@@ -10,6 +10,12 @@ import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 // variable.data() son direcciones DISTINTAS tanto para std::string como
 // para std::vector (el contenido vive en heap, el objeto en la pila).
 //
+// También como ORIGEN, `memcpy(destino, &texto, n)`: la dirección del
+// objeto tampoco es la de su contenido, y lo que se copia al destino es la
+// representación interna (el puntero a los datos, el tamaño y la capacidad),
+// no los caracteres ni los elementos. El objeto no se estropea, pero lo que
+// llega al mensaje es basura. El mensaje es distinto en cada caso.
+//
 // std::array queda deliberadamente FUERA de esta regla: para std::array,
 // &variable y variable.data() son la MISMA dirección (no tiene punteros
 // ni estado oculto, es literalmente un array de C envuelto), así que
@@ -61,9 +67,27 @@ export function findMemcpyContainerAddressDestinationIssues(
   for (const match of query.matches(tree.rootNode)) {
     const funcNode = match.captures.find((c) => c.name === "func")?.node;
     const arg0 = match.captures.find((c) => c.name === "arg0")?.node;
+    const arg1 = match.captures.find((c) => c.name === "arg1")?.node;
     const callNode = match.captures.find((c) => c.name === "call")?.node;
     if (!funcNode || !arg0 || !callNode) continue;
     if (!/(^|::)memcpy$/.test(funcNode.text)) continue;
+
+    // &identificador como origen.
+    if (arg1?.type === "pointer_expression" && arg1.childForFieldName("operator")?.type === "&") {
+      const origen = arg1.childForFieldName("argument");
+      const tipoOrigen = origen?.type === "identifier" ? contenedorEnEsePunto(arg1, origen.text) : null;
+      if (origen && tipoOrigen) {
+        const contenido = tipoOrigen === "std::string" ? "sus caracteres" : "sus elementos";
+        findings.push({
+          startIndex: arg1.startIndex,
+          endIndex: arg1.endIndex,
+          message:
+            `memcpy() copia desde &${origen.text}, que es la dirección del objeto ${tipoOrigen}, ` +
+            `no la de ${contenido}. Lo que se copia es su representación interna (el puntero a ` +
+            `los datos, el tamaño y la capacidad). Para copiar ${contenido}, usa ${origen.text}.data().`,
+        });
+      }
+    }
 
     // Buscamos el patrón &identificador como destino.
     if (arg0.type !== "pointer_expression") continue;
