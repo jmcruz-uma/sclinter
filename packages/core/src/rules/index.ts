@@ -102,8 +102,8 @@ export const RULES: Rule[] = [
   },
   {
     id: "memcpy-array-overflow",
-    titulo: "memcpy con más bytes de los que caben en un std::array<T,N>",
-    resumen: "memcpy con más bytes de los que caben en un std::array",
+    titulo: "memcpy, lectura o escritura con más bytes de los que caben en el objeto (anchura fija, array de C, std::array, campo de estructura)",
+    resumen: "memcpy, lectura o escritura con más bytes de los que caben en el objeto",
     run: findMemcpyArrayOverflowIssues,
   },
   {

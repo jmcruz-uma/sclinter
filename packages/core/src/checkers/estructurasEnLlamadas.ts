@@ -256,3 +256,49 @@ export function estructurasEnLlamadas(
 export function accionDe(funcion: string): "copia" | "recibe" | "envía" {
   return funcion === "memcpy" ? "copia" : LECTURAS.includes(funcion) ? "recibe" : "envía";
 }
+
+/** Los static_assert(sizeof(Nombre) == N) de cualquier punto del fichero:
+ * para cada nombre comprobado, N si es un número literal, o null si es otra
+ * expresión. Si el programa compila, sizeof(Nombre) vale exactamente N. */
+export function tamanosAfirmados(root: Parser.SyntaxNode): Map<string, number | null> {
+  const names = new Map<string, number | null>();
+  function sizeofTarget(node: Parser.SyntaxNode): string | null {
+    if (node.type !== "sizeof_expression") return null;
+    // sizeof(struct pdu) o sizeof(unsigned …): el argumento es un tipo.
+    const tipo = node.childForFieldName("type")?.childForFieldName("type");
+    if (tipo) {
+      if (tipo.type === "struct_specifier" || tipo.type === "class_specifier") {
+        return tipo.childForFieldName("name")?.text ?? null;
+      }
+      return tipo.type === "type_identifier" ? tipo.text : null;
+    }
+    let value = node.childForFieldName("value");
+    if (value?.type === "parenthesized_expression") value = value.namedChildren[0] ?? value;
+    return value?.type === "identifier" ? value.text : null;
+  }
+  function walk(n: Parser.SyntaxNode) {
+    // En C11 la palabra clave es _Static_assert, que el analizador lee como
+    // una llamada a función.
+    const esStaticAssertDeC =
+      n.type === "call_expression" && n.childForFieldName("function")?.text === "_Static_assert";
+    if (n.type === "static_assert_declaration" || esStaticAssertDeC) {
+      const expr = esStaticAssertDeC
+        ? n.childForFieldName("arguments")?.namedChildren[0]
+        : n.namedChildren[0];
+      if (expr?.type === "binary_expression" && expr.childForFieldName("operator")?.text === "==") {
+        const left = expr.childForFieldName("left");
+        const right = expr.childForFieldName("right");
+        const enLaIzquierda = sizeofTarget(left!);
+        const target = enLaIzquierda ?? sizeofTarget(right!);
+        const otro = enLaIzquierda ? right : left;
+        const n = otro?.type === "number_literal" ? Number(otro.text) : NaN;
+        if (target && (Number.isInteger(n) || !names.has(target))) {
+          names.set(target, Number.isInteger(n) ? n : (names.get(target) ?? null));
+        }
+      }
+    }
+    for (const child of n.namedChildren) walk(child);
+  }
+  walk(root);
+  return names;
+}

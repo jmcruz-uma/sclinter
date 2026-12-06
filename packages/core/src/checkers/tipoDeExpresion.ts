@@ -19,6 +19,10 @@ export interface TipoResuelto {
   base: string;
   dimensiones: number;
   punteros: number;
+  /** El tamaño de cada dimensión de array, de la más exterior a la más
+   * interior (`char m[2][10]` da [2, 10]); null en la que no se escribe con un
+   * número literal. Tiene tantas posiciones como `dimensiones`. */
+  tamanos?: (number | null)[];
 }
 
 const esEstructura = (n: Parser.SyntaxNode | null | undefined) =>
@@ -45,12 +49,19 @@ function recorreDeclarador(
   let cur: Parser.SyntaxNode | null = declarador;
   let punteros = 0;
   let dimensiones = 0;
+  // El declarador más exterior es el de la última dimensión.
+  const tamanos: (number | null)[] = [];
   while (cur && cur.type !== "identifier" && cur.type !== "field_identifier") {
     if (cur.type === "pointer_declarator") punteros++;
-    if (cur.type === "array_declarator") dimensiones++;
+    if (cur.type === "array_declarator") {
+      dimensiones++;
+      const size = cur.childForFieldName("size");
+      const n = size?.type === "number_literal" ? Number(size.text) : NaN;
+      tamanos.unshift(Number.isInteger(n) ? n : null);
+    }
     cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
   }
-  return cur ? { nombre: cur.text, tipo: { base, dimensiones, punteros } } : null;
+  return cur ? { nombre: cur.text, tipo: { base, dimensiones, punteros, tamanos } } : null;
 }
 
 /** Tipo con el que una declaración (variable, parámetro o campo) declara el
@@ -140,7 +151,7 @@ export function tipoDeExpresion(
           : null;
       if (!t) return null;
       if (t.punteros > 0) return { ...t, punteros: t.punteros - 1 };
-      if (t.dimensiones > 0) return { ...t, dimensiones: t.dimensiones - 1 };
+      if (t.dimensiones > 0) return { ...t, dimensiones: t.dimensiones - 1, tamanos: t.tamanos?.slice(1) };
       return null;
     }
     case "parenthesized_expression":
@@ -167,7 +178,7 @@ export function tipoDeExpresion(
       const v = expr.childForFieldName("argument");
       const t = v ? tipoDeExpresion(v, tipos) : null;
       if (!t) return null;
-      if (t.dimensiones > 0) return { ...t, dimensiones: t.dimensiones - 1 };
+      if (t.dimensiones > 0) return { ...t, dimensiones: t.dimensiones - 1, tamanos: t.tamanos?.slice(1) };
       if (t.punteros > 0) return { ...t, punteros: t.punteros - 1 };
       const elemento = elementoDeContenedor(t.base);
       return elemento ? { base: elemento, dimensiones: 0, punteros: 0 } : null;

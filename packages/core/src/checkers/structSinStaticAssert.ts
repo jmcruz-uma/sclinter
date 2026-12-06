@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { ES_COMPLETA } from "./funcionesDeES";
-import { accionDe, estructurasEnLlamadas, tiposDeEstructura } from "./estructurasEnLlamadas";
+import { accionDe, estructurasEnLlamadas, tamanosAfirmados, tiposDeEstructura } from "./estructurasEnLlamadas";
 
 // Regla: memcpy/read/write/... con una estructura entera de un tipo
 // definido en el fichero, sin campos std::string, std::vector ni punteros
@@ -35,45 +35,6 @@ export interface Finding {
 
 const FUNCS = ["memcpy", ...ES_COMPLETA];
 
-/** Nombres de struct/class con un static_assert(sizeof(Nombre) == N) en cualquier punto del fichero. */
-function structsWithSizeAssert(root: Parser.SyntaxNode): Set<string> {
-  const names = new Set<string>();
-  function sizeofTarget(node: Parser.SyntaxNode): string | null {
-    if (node.type !== "sizeof_expression") return null;
-    // sizeof(struct pdu) o sizeof(unsigned …): el argumento es un tipo.
-    const tipo = node.childForFieldName("type")?.childForFieldName("type");
-    if (tipo) {
-      if (tipo.type === "struct_specifier" || tipo.type === "class_specifier") {
-        return tipo.childForFieldName("name")?.text ?? null;
-      }
-      return tipo.type === "type_identifier" ? tipo.text : null;
-    }
-    let value = node.childForFieldName("value");
-    if (value?.type === "parenthesized_expression") value = value.namedChildren[0] ?? value;
-    return value?.type === "identifier" ? value.text : null;
-  }
-  function walk(n: Parser.SyntaxNode) {
-    // En C11 la palabra clave es _Static_assert, que el analizador lee como
-    // una llamada a función.
-    const esStaticAssertDeC =
-      n.type === "call_expression" && n.childForFieldName("function")?.text === "_Static_assert";
-    if (n.type === "static_assert_declaration" || esStaticAssertDeC) {
-      const expr = esStaticAssertDeC
-        ? n.childForFieldName("arguments")?.namedChildren[0]
-        : n.namedChildren[0];
-      if (expr?.type === "binary_expression" && expr.childForFieldName("operator")?.text === "==") {
-        const left = expr.childForFieldName("left");
-        const right = expr.childForFieldName("right");
-        const target = sizeofTarget(left!) ?? sizeofTarget(right!);
-        if (target) names.add(target);
-      }
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-  walk(root);
-  return names;
-}
-
 export function findStructSinStaticAssertIssues(
   tree: Parser.Tree,
   _language: Parser.Language
@@ -81,7 +42,7 @@ export function findStructSinStaticAssertIssues(
   const findings: Finding[] = [];
 
   // Solo los tipos sin campos que guarden direcciones y sin static_assert.
-  const asserted = structsWithSizeAssert(tree.rootNode);
+  const asserted = new Set(tamanosAfirmados(tree.rootNode).keys());
   const tipos = new Map(
     [...tiposDeEstructura(tree.rootNode)].filter(
       ([, t]) => t.motivo === null && ![...t.nombres].some((n) => asserted.has(n))
@@ -93,7 +54,7 @@ export function findStructSinStaticAssertIssues(
   const finDeMensaje = (type: string) =>
     `pero no hay ningún static_assert(sizeof(${type}) == N) en el fichero. El ` +
     `compilador puede meter relleno entre campos y, sin el static_assert, no ` +
-    `hay garantía de que sizeof(${type}) sea el tamaño N correcto del mensaje.`;
+    `hay garantía de que sizeof(${type}) sea el tamaño N que esperas.`;
 
   for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS)) {
     const t = e.nombreDelTipo;
