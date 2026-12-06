@@ -17,7 +17,7 @@ std::array<int, 2> fd_pipe;
 
 // DEBE disparar: escribe en el extremo de LECTURA (índice 0).
 void manejadora(int signum) {
-    write_n(fd_pipe[0], &signum, sizeof(int));
+    (void)write_n(fd_pipe[0], &signum, sizeof(int));
 }
 
 // DEBE disparar: lee del extremo de ESCRITURA (índice 1).
@@ -29,11 +29,11 @@ int lee_mal() {
 // Control: uso correcto de ambos extremos — NO debe disparar.
 void correcto(int signum) {
     int s;
-    write_n(fd_pipe[1], &signum, sizeof(int));  // escribe en [1]: bien
-    read_n(fd_pipe[0], &s, sizeof(int));         // lee de [0]: bien
+    (void)write_n(fd_pipe[1], &signum, sizeof(int));  // escribe en [1]: bien
+    (void)read_n(fd_pipe[0], &s, sizeof(int));         // lee de [0]: bien
 }
 
 int main() {
-    pipe(fd_pipe.data());
+    (void)pipe(fd_pipe.data());
     return 0;
 }

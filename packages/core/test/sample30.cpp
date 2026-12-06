@@ -9,9 +9,9 @@ ssize_t readn(int fd, void* data, size_t n) {
 }
 
 void f(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     char buf[64];
-    readn(sd, buf, sizeof(buf)); // bug: debería ser csd, y "readn" ni está en IO_FUNCS
+    (void)readn(sd, buf, sizeof(buf)); // bug: debería ser csd, y "readn" ni está en IO_FUNCS
     close(csd);
 }

@@ -59,7 +59,7 @@ struct mensaje_enviar {
 
 void bug_struct_con_string(int sd) {
     mensaje_enviar m;
-    write_n(sd, &m, sizeof(m));
+    (void)write_n(sd, &m, sizeof(m));
 }
 
 struct pdu_plano {
@@ -72,7 +72,7 @@ static_assert(sizeof(pdu_plano) == 4);
 
 void bien_struct_sin_string(int sd) {
     pdu_plano p{};
-    write_n(sd, &p, sizeof(p));
+    (void)write_n(sd, &p, sizeof(p));
 }
 
 // --- D: sizeof(argv[i]) ---

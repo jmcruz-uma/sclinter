@@ -21,7 +21,7 @@ void mal_poll_sin_cerrar(int sd) {
     fds[0].fd = sd;
     fds[0].events = POLLIN;
     while (true) {
-        poll(fds, n, -1);
+        (void)poll(fds, n, -1);
         if ((fds[0].revents & POLLIN) && n < 10) {
             fds[n].fd = accept(sd, nullptr, nullptr);
             fds[n].events = POLLIN;
@@ -39,7 +39,7 @@ void mal_select_sin_cerrar(int sd) {
     int maximo = sd;
     while (true) {
         fd_set listos = todos;
-        select(maximo + 1, &listos, nullptr, nullptr, nullptr);
+        (void)select(maximo + 1, &listos, nullptr, nullptr, nullptr);
         if (FD_ISSET(sd, &listos)) {
             int c = accept(sd, nullptr, nullptr);
             FD_SET(c, &todos);
@@ -50,7 +50,7 @@ void mal_select_sin_cerrar(int sd) {
 
 int main() {
     int sd = socket(AF_INET, SOCK_STREAM, 0);
-    listen(sd, 5);
+    (void)listen(sd, 5);
     mal_poll_sin_cerrar(sd);
     mal_select_sin_cerrar(sd);
     close(sd);

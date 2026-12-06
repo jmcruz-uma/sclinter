@@ -15,7 +15,7 @@ void validar_argumentos(int argc, char* argv[]) {
 
 void esperar_eventos(struct pollfd* fds) {
     // Bug real del catálogo: sizeof como número de descriptores.
-    poll(fds, sizeof(fds), 1000);
+    (void)poll(fds, sizeof(fds), 1000);
 }
 
 void construir_pdu(char* buffer, const uint32_t& valor) {

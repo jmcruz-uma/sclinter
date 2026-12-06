@@ -31,7 +31,7 @@ void bug_alfa_argv2(int argc, char** argv) {
 void bug_alfa_array_de_punteros(int fd) {
     char *cadena[10];
     size_t n = sizeof(cadena);
-    read_n(fd, cadena, n);
+    (void)read_n(fd, cadena, n);
 }
 
 // --- CONTROL DELICADO: `char *argv[]` tiene la MISMA forma, pero como
@@ -61,7 +61,7 @@ void bien_alfa_no_puntero(uint16_t valor) {
 // --- BETA: .size() a pelo, elementos de 2 bytes, como tamaño de write_n ---
 void bug_beta_vector_uint16(int sd) {
     std::vector<uint16_t> datos(10);
-    write_n(sd, datos.data(), datos.size());
+    (void)write_n(sd, datos.data(), datos.size());
 }
 
 // --- BETA: mismo caso con std::array y memcpy ---
@@ -73,19 +73,19 @@ void bug_beta_array_uint32(char* destino) {
 // --- CORRECTO: elementos de 1 byte, .size() a pelo está bien ---
 void bien_beta_elementos_byte(int sd) {
     std::array<uint8_t, 10> datos{};
-    write_n(sd, datos.data(), datos.size());
+    (void)write_n(sd, datos.data(), datos.size());
 }
 
 // --- CORRECTO: u_int8_t (spelling BSD/GNU) también es de 1 byte ---
 void bien_beta_u_int8_t(int sd) {
     std::array<u_int8_t, 10> datos{};
-    read_n(sd, datos.data(), datos.size());
+    (void)read_n(sd, datos.data(), datos.size());
 }
 
 // --- CORRECTO: hay aritmética de por medio, no se avisa a propósito ---
 void bien_beta_con_aritmetica(int sd) {
     std::vector<uint16_t> datos(10);
-    write_n(sd, datos.data(), datos.size() * sizeof(uint16_t));
+    (void)write_n(sd, datos.data(), datos.size() * sizeof(uint16_t));
 }
 
 // --- BETA: el TAMAÑO del contenedor no es un literal ---
@@ -99,7 +99,7 @@ void bien_beta_con_aritmetica(int sd) {
 // CORRECTO: elementos de 1 byte, tamaño con sizeof. No debe avisar.
 void bien_beta_tamano_sizeof(int sd, char** argv) {
     std::array<char, sizeof(uint32_t) * 2> datos{};
-    write_n(sd, datos.data(), datos.size());
+    (void)write_n(sd, datos.data(), datos.size());
     (void)argv;
 }
 
@@ -107,14 +107,14 @@ void bien_beta_tamano_sizeof(int sd, char** argv) {
 // No debe avisar.
 void bien_beta_tamano_constante(int sd) {
     std::array<uint8_t, TAM_BUFFER> datos{};
-    read_n(sd, datos.data(), datos.size());
+    (void)read_n(sd, datos.data(), datos.size());
 }
 
 // CORRECTO: elementos de 1 byte, tamaño con aritmética. No debe avisar.
 void bien_beta_tamano_aritmetico(int sd) {
     const int n = 10;
     std::array<char, n + 1> datos{};
-    write_n(sd, datos.data(), datos.size());
+    (void)write_n(sd, datos.data(), datos.size());
 }
 
 // Control: mismo tamaño no literal, pero elementos de 4 bytes. DEBE avisar —
@@ -122,13 +122,13 @@ void bien_beta_tamano_aritmetico(int sd) {
 // que no sepa leer, este caso se perdería.
 void bug_beta_tamano_sizeof_no_byte(int sd) {
     std::array<uint32_t, sizeof(uint32_t)> datos{};
-    write_n(sd, datos.data(), datos.size());
+    (void)write_n(sd, datos.data(), datos.size());
 }
 
 // Control: tamaño con constante con nombre y elementos de 2 bytes. DEBE avisar.
 void bug_beta_tamano_constante_no_byte(int sd) {
     std::array<uint16_t, TAM_BUFFER> datos{};
-    read_n(sd, datos.data(), datos.size());
+    (void)read_n(sd, datos.data(), datos.size());
 }
 
 // --- BETA: el contenedor es una variable global, como el array de estructuras
@@ -138,21 +138,21 @@ static_assert(sizeof(Registro) == 8);
 std::array<Registro, 4> registros_globales{};
 
 void bug_beta_global(int sd) {
-    write_n(sd, registros_globales.data(), registros_globales.size());
+    (void)write_n(sd, registros_globales.data(), registros_globales.size());
 }
 
 // --- CORRECTO: global de 1 byte. No debe avisar. ---
 std::array<char, 16> texto_global{};
 
 void bien_beta_global_de_bytes(int sd) {
-    read_n(sd, texto_global.data(), texto_global.size());
+    (void)read_n(sd, texto_global.data(), texto_global.size());
 }
 
 // --- Control de ámbito: una variable local de 1 byte con el mismo nombre que
 // la global de estructuras la tapa, así que aquí no se avisa. ---
 void bien_beta_local_tapa_global(int sd) {
     std::array<uint8_t, 8> registros_globales{};
-    write_n(sd, registros_globales.data(), registros_globales.size());
+    (void)write_n(sd, registros_globales.data(), registros_globales.size());
 }
 
 // --- BETA: el contenedor es un campo de una estructura, con `.` y con `->`,
@@ -165,16 +165,16 @@ struct Mensaje {
 static_assert(sizeof(Mensaje) == 26);
 
 void bug_beta_campo(int sd, Mensaje &m, Mensaje *p) {
-    write_n(sd, m.valores.data(), m.valores.size());
-    read_n(sd, p->valores.data(), p->valores.size());
+    (void)write_n(sd, m.valores.data(), m.valores.size());
+    (void)read_n(sd, p->valores.data(), p->valores.size());
 }
 
 void bug_beta_elemento(int sd) {
     std::array<std::vector<uint32_t>, 2> listas{};
-    write_n(sd, listas[0].data(), listas[0].size());
+    (void)write_n(sd, listas[0].data(), listas[0].size());
 }
 
 // --- CORRECTO: campo de 1 byte. No debe avisar. ---
 void bien_beta_campo_de_bytes(int sd, Mensaje &m) {
-    write_n(sd, m.nombre.data(), m.nombre.size());
+    (void)write_n(sd, m.nombre.data(), m.nombre.size());
 }

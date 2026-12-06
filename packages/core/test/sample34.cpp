@@ -18,7 +18,7 @@ ssize_t write_n(int fd, const void* data, size_t n);
 // convierte a host antes de usarlo (idioma de la solución de referencia).
 void bien_recepcion_variable_intermedia(int fd, char* buffer) {
     uint16_t num_be;
-    read_n(fd, &num_be, 2);
+    (void)read_n(fd, &num_be, 2);
     uint16_t num = std::byteswap(num_be);   // red -> host
     for (uint16_t i = 0; i < num; i++) buffer[i] = 0;
 }
@@ -26,7 +26,7 @@ void bien_recepcion_variable_intermedia(int fd, char* buffer) {
 // CALLA: recepción vía extracción con memcpy desde un buffer leído de red.
 void bien_recepcion_memcpy(int fd, char* buffer) {
     uint8_t almacen[64];
-    read_n(fd, almacen, sizeof(almacen));
+    (void)read_n(fd, almacen, sizeof(almacen));
     uint16_t longitud;
     memcpy(&longitud, almacen, 2);
     longitud = std::byteswap(longitud);      // red -> host
@@ -39,7 +39,7 @@ void bien_recepcion_memcpy(int fd, char* buffer) {
 // extracción y `longitud` parecía de origen local.
 void bien_recepcion_mempcpy(int fd, char* buffer) {
     uint8_t almacen[64];
-    read_n(fd, almacen, sizeof(almacen));
+    (void)read_n(fd, almacen, sizeof(almacen));
     uint16_t longitud;
     mempcpy(&longitud, almacen, 2);
     longitud = std::byteswap(longitud);      // red -> host
@@ -52,7 +52,7 @@ void bien_recepcion_mempcpy(int fd, char* buffer) {
 // Confirma que reconocer `mempcpy` no ha vuelto la regla más permisiva.
 void bug_mempcpy_argumentos_invertidos(int fd, char* buffer) {
     uint8_t almacen[64];
-    read_n(fd, almacen, sizeof(almacen));
+    (void)read_n(fd, almacen, sizeof(almacen));
     uint16_t longitud = 0;
     mempcpy(almacen, &longitud, 2);
     longitud = std::byteswap(longitud);      // host -> red
@@ -71,7 +71,7 @@ void bug_mempcpy_como_tamano(const char* texto, char* buffer) {
 struct Mensaje { uint16_t num; uint16_t lon; };
 void bien_recepcion_campo_struct(int fd, char* buffer) {
     Mensaje m;
-    read_n(fd, &m.num, 2);
+    (void)read_n(fd, &m.num, 2);
     uint16_t n = ntohs(m.num);               // campo de red -> host
     for (uint16_t i = 0; i < n; i++) buffer[i] = 0;
 }
@@ -80,7 +80,7 @@ void bien_recepcion_campo_struct(int fd, char* buffer) {
 // de esta regla (p. ej. un campo de 1 byte donde el orden es irrelevante).
 void bien_red_sin_convertir(int fd, char* buffer) {
     uint16_t longitud;
-    read_n(fd, &longitud, 2);
+    (void)read_n(fd, &longitud, 2);
     memcpy(buffer, buffer + 2, longitud);
 }
 
@@ -96,11 +96,11 @@ void bug_envio_local(const char* texto, char* buffer) {
 // queda en orden de red en el uso.
 void bug_reenvio_usado_en_bucle(int fd, char* buffer) {
     uint16_t num_be;
-    read_n(fd, &num_be, 2);
+    (void)read_n(fd, &num_be, 2);
     uint16_t num = std::byteswap(num_be);    // red -> host
     uint16_t num_envio = num;
     num_envio = std::byteswap(num_envio);    // host -> red (para enviar)
-    write_n(fd, &num_envio, 2);
+    (void)write_n(fd, &num_envio, 2);
     for (uint16_t i = 0; i < num_envio; i++) buffer[i] = 0;  // bug: usa el de red
 }
 
@@ -113,7 +113,7 @@ void bug_reenvio_usado_en_bucle(int fd, char* buffer) {
 // CALLA: el puntero apunta al búfer leído; la conversión es la correcta.
 void bien_extraccion_por_puntero(int fd, char* destino) {
     std::array<char, 64> buffer;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     char* p = buffer.data();
     uint16_t longitud;
     memcpy(&longitud, p, sizeof(longitud));
@@ -126,13 +126,13 @@ void bien_extraccion_por_puntero(int fd, char* destino) {
 void bien_puntero_reutilizado_entre_dos_lecturas(int fd, char* destino) {
     std::array<char, 64> buffer;
     std::array<char, 64> buffer2;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     char* p = buffer.data();
     uint16_t longitud;
     memcpy(&longitud, p, sizeof(longitud));
     longitud = std::byteswap(longitud);
     memcpy(destino, buffer.data() + 2, longitud);
-    read_n(fd, buffer2.data(), buffer2.size());
+    (void)read_n(fd, buffer2.data(), buffer2.size());
     p = buffer2.data();
     uint16_t longitud2;
     memcpy(&longitud2, p, sizeof(longitud2));
@@ -147,7 +147,7 @@ void bien_puntero_reutilizado_entre_dos_lecturas(int fd, char* destino) {
 void bug_puntero_reutilizado_hacia_el_envio(int fd, const char* texto, char* destino) {
     std::array<char, 64> buffer;
     std::array<char, 64> envio;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     char* p = buffer.data();
     uint16_t longitud;
     memcpy(&longitud, p, sizeof(longitud));
@@ -166,7 +166,7 @@ void bug_puntero_reutilizado_hacia_el_envio(int fd, const char* texto, char* des
 // de red. Antes de seguir el puntero, el doble byteswap pasaba desapercibido.
 void bug_doble_conversion_por_puntero(int fd, char* destino) {
     std::array<char, 64> buffer;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     char* p = buffer.data();
     uint16_t longitud;
     memcpy(&longitud, p, sizeof(longitud));
@@ -179,7 +179,7 @@ void bug_doble_conversion_por_puntero(int fd, char* destino) {
 // apunta al búfer leído; el de envío, declarado después, es otra variable.
 void bien_mismo_nombre_en_dos_bloques(int fd, char* destino) {
     std::array<char, 64> rx;
-    read_n(fd, rx.data(), rx.size());
+    (void)read_n(fd, rx.data(), rx.size());
     {
         char* b = rx.data();
         uint16_t longitud;
@@ -192,7 +192,7 @@ void bien_mismo_nombre_en_dos_bloques(int fd, char* destino) {
         char* b = tx.data();
         uint16_t total = 4;
         memcpy(b, &total, sizeof(total));
-        write_n(fd, tx.data(), 2);
+        (void)write_n(fd, tx.data(), 2);
     }
 }
 
@@ -200,7 +200,7 @@ void bien_mismo_nombre_en_dos_bloques(int fd, char* destino) {
 struct Cabecera { uint8_t tipo; uint16_t num; };
 void bien_extraccion_a_campo(int fd, char* destino) {
     std::array<char, 64> buffer;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     Cabecera c;
     memcpy(&c.num, buffer.data() + 1, sizeof(c.num));
     uint16_t num = ntohs(c.num);             // red -> host
@@ -210,7 +210,7 @@ void bien_extraccion_a_campo(int fd, char* destino) {
 // CALLA: copia a un campo de estructura a través del puntero.
 void bien_extraccion_a_campo_por_puntero(int fd, char* destino) {
     std::array<char, 64> buffer;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     char* p = buffer.data() + 1;
     Cabecera c;
     memcpy(&c.num, p, sizeof(c.num));
@@ -242,7 +242,7 @@ void bien_reasignado_al_final_del_bucle(int fd, char* destino, const char* texto
         memcpy(&x, p, sizeof(x));
         x = std::byteswap(x);
         memcpy(destino, texto, x);
-        read_n(fd, buffer.data(), buffer.size());
+        (void)read_n(fd, buffer.data(), buffer.size());
         p = buffer.data();
     }
 }
@@ -262,7 +262,7 @@ void bug_puntero_declarado_dentro_del_bucle(int fd, char* destino, const char* t
         memcpy(&m, p, sizeof(m));
         m = std::byteswap(m);                // host -> red
         memcpy(destino, texto, m);
-        read_n(fd, buffer.data(), buffer.size());
+        (void)read_n(fd, buffer.data(), buffer.size());
         p = buffer.data();
     }
 }
@@ -273,7 +273,7 @@ void bug_puntero_declarado_dentro_del_bucle(int fd, char* destino, const char* t
 void bug_reasignacion_incondicional_antes_del_memcpy(int fd, char* destino, const char* texto) {
     std::array<char, 64> envio;
     std::array<char, 64> buffer;
-    read_n(fd, buffer.data(), buffer.size());
+    (void)read_n(fd, buffer.data(), buffer.size());
     char* p = buffer.data();
     for (int vuelta = 0; vuelta < 3; vuelta++) {
         uint16_t n = strlen(texto);

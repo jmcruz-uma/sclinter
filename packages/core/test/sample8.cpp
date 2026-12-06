@@ -13,7 +13,7 @@ void bug_accept_sin_listen(struct sockaddr* addr, socklen_t* len) {
 }
 
 void bien_accept_con_listen(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     close(csd);
 }
@@ -21,7 +21,7 @@ void bien_accept_con_listen(int sd, struct sockaddr* addr, socklen_t* len) {
 // El listen() está dentro de una función propia llamada antes del accept(),
 // directamente o a través de otra función propia. No debe avisar.
 int preparar_escucha(int sd) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     return sd;
 }
 
@@ -66,26 +66,26 @@ void bug_listen_despues_de_accept(struct sockaddr* addr, socklen_t* len) {
 // --- leer/escribir con el socket de escucha en vez del aceptado ---
 
 void bug_lectura_socket_escucha(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     char buf[64];
     // Bug: debería ser csd, no sd.
-    read(sd, buf, sizeof(buf));
+    (void)read(sd, buf, sizeof(buf));
     close(csd);
 }
 
 void bien_lectura_socket_aceptado(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     char buf[64];
-    read(csd, buf, sizeof(buf));
+    (void)read(csd, buf, sizeof(buf));
     close(csd);
 }
 
 // --- fork() antes de accept() ---
 
 void bug_fork_antes_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     pid_t pid = fork();
     if (pid == 0) {
         int csd = accept(sd, addr, len);
@@ -94,7 +94,7 @@ void bug_fork_antes_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
 }
 
 void bien_fork_despues_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     pid_t pid = fork();
     if (pid == 0) {

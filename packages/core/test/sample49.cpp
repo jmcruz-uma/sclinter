@@ -32,10 +32,10 @@ void sombreado_en_bloque_interno(int fd, int cond) {
     Pdu pdu;
     if (cond) {
         uint32_t pdu;                 // variable DISTINTA, mismo nombre
-        read_n(fd, &pdu, 4);          // silencio: es un uint32_t
+        (void)read_n(fd, &pdu, 4);          // silencio: es un uint32_t
         (void)pdu;
     }
-    read_n(fd, &pdu, 8);              // AVISA: aquí pdu es el struct
+    (void)read_n(fd, &pdu, 8);              // AVISA: aquí pdu es el struct
 }
 
 // Struct SIN campos de contenedor: volcarlo entero es correcto y esta regla
@@ -51,7 +51,7 @@ static_assert(sizeof(PduPlana) == 4);
 
 void struct_plana(int fd) {
     PduPlana pdu;
-    read_n(fd, &pdu, sizeof(pdu));
+    (void)read_n(fd, &pdu, sizeof(pdu));
 }
 
 // Un campo ARRAY sí se puede enviar entero: los bytes están dentro del struct,
@@ -65,7 +65,7 @@ static_assert(sizeof(PduConArray) == 18);
 
 void struct_con_array(int fd) {
     PduConArray pdu;
-    read_n(fd, &pdu, sizeof(pdu));
+    (void)read_n(fd, &pdu, sizeof(pdu));
 }
 
 // ============================================================
@@ -74,7 +74,7 @@ void struct_con_array(int fd) {
 
 void struct_con_string(int fd) {
     Pdu pdu;
-    read_n(fd, &pdu, 8);
+    (void)read_n(fd, &pdu, 8);
 }
 
 // Campo PUNTERO CRUDO: enviar el struct manda la dirección, que al otro lado
@@ -89,24 +89,24 @@ static_assert(sizeof(PduConPuntero) == 16);
 
 void struct_con_puntero(int fd) {
     PduConPuntero pdu;
-    read_n(fd, &pdu, sizeof(pdu));
+    (void)read_n(fd, &pdu, sizeof(pdu));
 }
 
 void struct_con_vector(int fd) {
     Lista lista;
-    read_n(fd, &lista, 8);
+    (void)read_n(fd, &lista, 8);
 }
 
 // Struct recibido como parámetro por referencia (ámbito exterior).
 void struct_como_parametro(int fd, Pdu &pdu) {
-    read_n(fd, &pdu, 8);
+    (void)read_n(fd, &pdu, 8);
 }
 
 // Dos structs declarados en la misma sentencia.
 void dos_structs_en_una_declaracion(int fd) {
     Pdu uno, dos;
-    read_n(fd, &uno, 8);
-    read_n(fd, &dos, 8);
+    (void)read_n(fd, &uno, 8);
+    (void)read_n(fd, &dos, 8);
 }
 
 // ============================================================
@@ -121,44 +121,44 @@ typedef struct {
 
 void typedef_anonimo(int fd) {
     PduTypedef pdu;
-    read_n(fd, &pdu, 8);
+    (void)read_n(fd, &pdu, 8);
 }
 
 // AVISA: declarada con `struct` delante, como en C.
 void declarada_con_struct(int fd) {
     struct Pdu pdu;
-    read_n(fd, &pdu, 8);
+    (void)read_n(fd, &pdu, 8);
 }
 
 // AVISA: .data() de un std::vector y de un std::array de estas estructuras.
 void contenedores_de_estructuras(int fd) {
     std::vector<PduTypedef> lista(4);
-    read_n(fd, lista.data(), 4 * sizeof(PduTypedef));
+    (void)read_n(fd, lista.data(), 4 * sizeof(PduTypedef));
     std::array<Pdu, 4> otra{};
-    write(fd, otra.data(), sizeof(otra));
+    (void)write(fd, otra.data(), sizeof(otra));
 }
 
 // AVISA: array de C pasado sin & y dirección de un elemento.
 void array_de_c(int fd, int i) {
     Pdu lista[4]{};
-    write(fd, lista, sizeof(lista));
-    write(fd, &lista[i], sizeof(Pdu));
+    (void)write(fd, lista, sizeof(lista));
+    (void)write(fd, &lista[i], sizeof(Pdu));
 }
 
 // AVISA: dentro de un cast.
 void dentro_de_un_cast(int fd) {
     Pdu pdu{};
-    write(fd, (char*)&pdu, sizeof(pdu));
+    (void)write(fd, (char*)&pdu, sizeof(pdu));
 }
 
 // AVISA: puntero a la estructura pasado tal cual.
 void puntero_tal_cual(int fd, const PduConPuntero* p) {
-    write(fd, p, sizeof(*p));
+    (void)write(fd, p, sizeof(*p));
 }
 
 // CALLA: &p es la dirección del puntero, no la de una estructura.
 void direccion_del_puntero(int fd, Pdu* p) {
-    write(fd, &p, sizeof(Pdu*));
+    (void)write(fd, &p, sizeof(Pdu*));
 }
 
 // AVISA: variable global.

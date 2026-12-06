@@ -15,7 +15,7 @@ struct PDU {
 
 void bug_sin_static_assert(int sd) {
     PDU pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 struct PDU_verificado {
@@ -28,7 +28,7 @@ static_assert(sizeof(PDU_verificado) == 4);
 
 void bien_con_static_assert(int sd) {
     PDU_verificado pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 struct PDU_verificado_orden_inverso {
@@ -38,7 +38,7 @@ static_assert(1 == sizeof(PDU_verificado_orden_inverso));
 
 void bien_orden_inverso(int sd) {
     PDU_verificado_orden_inverso pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // --- typedef y declaraciones con varias variables ---
@@ -51,7 +51,7 @@ typedef struct {
 
 void bug_typedef_anonimo(int sd) {
     PduTypedef pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // NO debe avisar: estructura anónima con typedef y su static_assert.
@@ -63,7 +63,7 @@ static_assert(sizeof(PduTypedefVerificado) == 2);
 
 void bien_typedef_anonimo(int sd) {
     PduTypedefVerificado pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // NO debe avisar: el static_assert usa el nombre de la estructura y la
@@ -76,7 +76,7 @@ static_assert(sizeof(struct pdu_c) == 2);
 
 void bien_assert_con_el_otro_nombre(int sd) {
     PduC pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // NO debe avisar: typedef aparte, sin cuerpo, y static_assert sobre ese
@@ -90,20 +90,20 @@ static_assert(sizeof(PduD) == 2);
 
 void bien_typedef_aparte(int sd) {
     struct pdu_d pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // DEBE avisar en la segunda variable de la declaración.
 void bug_segundo_declarador(int sd) {
     PDU primera{}, segunda{};
     (void)primera;
-    write_n(sd, &segunda, sizeof(segunda));
+    (void)write_n(sd, &segunda, sizeof(segunda));
 }
 
 // NO debe avisar: p es un puntero a PDU, no una estructura.
 void puntero_en_la_misma_declaracion(int sd) {
     PDU dato{}, *p = &dato;
-    write_n(sd, &p, sizeof(p));
+    (void)write_n(sd, &p, sizeof(p));
 }
 
 // --- arrays de estructuras y variables globales ---
@@ -111,33 +111,33 @@ void puntero_en_la_misma_declaracion(int sd) {
 // DEBE avisar: std::array de estructuras sin static_assert, con .data().
 void bug_std_array_de_estructuras(int sd) {
     std::array<PDU, 16> lista{};
-    write_n(sd, lista.data(), sizeof(lista));
+    (void)write_n(sd, lista.data(), sizeof(lista));
 }
 
 // DEBE avisar: array de C de estructuras, pasado sin &.
 void bug_array_c_de_estructuras(int sd) {
     PDU lista[16]{};
-    write_n(sd, lista, sizeof(lista));
+    (void)write_n(sd, lista, sizeof(lista));
 }
 
 // NO debe avisar: std::array de estructuras con static_assert.
 void bien_std_array_verificado(int sd) {
     std::array<PduTypedefVerificado, 16> lista{};
-    write_n(sd, lista.data(), sizeof(lista));
+    (void)write_n(sd, lista.data(), sizeof(lista));
 }
 
 // DEBE avisar: variable global de un tipo sin static_assert.
 PDU pdu_global;
 
 void bug_variable_global(int sd) {
-    write_n(sd, &pdu_global, sizeof(pdu_global));
+    (void)write_n(sd, &pdu_global, sizeof(pdu_global));
 }
 
 // NO debe avisar: la función declara un puntero con el mismo nombre que la
 // variable global, y &pdu_global es entonces la dirección de ese puntero.
 void puntero_local_con_el_nombre_de_la_global(int sd) {
     PDU* pdu_global = nullptr;
-    write_n(sd, &pdu_global, sizeof(pdu_global));
+    (void)write_n(sd, &pdu_global, sizeof(pdu_global));
 }
 
 // --- std::vector, casts y elementos de un array ---
@@ -145,45 +145,45 @@ void puntero_local_con_el_nombre_de_la_global(int sd) {
 // DEBE avisar: std::vector de estructuras sin static_assert, con .data().
 void bug_vector_de_estructuras(int sd) {
     std::vector<PDU> lista(16);
-    write_n(sd, lista.data(), lista.size() * sizeof(PDU));
+    (void)write_n(sd, lista.data(), lista.size() * sizeof(PDU));
 }
 
 // DEBE avisar en las dos llamadas: &variable dentro de un cast.
 void bug_dentro_de_un_cast(int sd) {
     PDU pdu{};
-    write_n(sd, (char*)&pdu, sizeof(pdu));
-    read_n(sd, reinterpret_cast<char*>(&pdu), sizeof(pdu));
+    (void)write_n(sd, (char*)&pdu, sizeof(pdu));
+    (void)read_n(sd, reinterpret_cast<char*>(&pdu), sizeof(pdu));
 }
 
 // DEBE avisar: dirección de un elemento de un array de estructuras.
 void bug_elemento_de_array(int sd, int i) {
     PDU lista[16]{};
-    write_n(sd, &lista[i], sizeof(PDU));
+    (void)write_n(sd, &lista[i], sizeof(PDU));
 }
 
 // NO debe avisar: elemento de un array de estructuras verificadas.
 void bien_elemento_verificado(int sd, int i) {
     PduTypedefVerificado lista[16]{};
-    write_n(sd, &lista[i], sizeof(PduTypedefVerificado));
+    (void)write_n(sd, &lista[i], sizeof(PduTypedefVerificado));
 }
 
 // --- puntero a estructura pasado tal cual ---
 
 // DEBE avisar: parámetro puntero a una estructura sin static_assert.
 void bug_envia_por_puntero(int sd, const PDU* p) {
-    write_n(sd, p, sizeof(*p));
+    (void)write_n(sd, p, sizeof(*p));
 }
 
 // DEBE avisar: puntero local a una estructura sin static_assert.
 void bug_recibe_por_puntero(int sd) {
     PDU dato{};
     PDU* p = &dato;
-    read_n(sd, p, sizeof(PDU));
+    (void)read_n(sd, p, sizeof(PDU));
 }
 
 // NO debe avisar: puntero a una estructura verificada.
 void bien_puntero_verificado(int sd, const PduTypedefVerificado* p) {
-    write_n(sd, p, sizeof(*p));
+    (void)write_n(sd, p, sizeof(*p));
 }
 
 // --- estructura con un campo puntero ---
@@ -198,7 +198,7 @@ struct PduConPuntero {
 
 void estructura_con_puntero(int sd) {
     PduConPuntero pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // DEBE avisar: el nombre del tipo empieza por "struct". Dentro de la plantilla
@@ -207,5 +207,5 @@ struct struct_mensaje { uint8_t tipo; uint16_t longitud; };
 
 void array_de_tipo_que_empieza_por_struct(int sd) {
     std::array<struct_mensaje, 3> mensajes{};
-    write_n(sd, mensajes.data(), sizeof(mensajes));
+    (void)write_n(sd, mensajes.data(), sizeof(mensajes));
 }

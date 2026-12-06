@@ -8,7 +8,7 @@ ssize_t write_n(int fd, void* data, size_t n);
 void bien_caso_secuencial(int sd, uint8_t tipo1, uint8_t tipo2) {
     char pdu[6];
     memcpy(pdu, &tipo1, 1);
-    write_n(sd, pdu, sizeof(pdu));
+    (void)write_n(sd, pdu, sizeof(pdu));
     memcpy(pdu, &tipo2, 1);
 }
 
@@ -18,7 +18,7 @@ void bien_caso_bucle(int sd, uint8_t tipo) {
     char memoria[6];
     memcpy(memoria, &tipo, 1);
     for (int i = 0; i < 3; i++) {
-        write_n(sd, memoria, sizeof(memoria));
+        (void)write_n(sd, memoria, sizeof(memoria));
         memcpy(memoria, &tipo, 1);
     }
 }

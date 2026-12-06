@@ -36,7 +36,7 @@ int bug_error_sin_eintr(pollfd* fds, int n) {
 
 // El resultado de select() ni se mira.
 void bug_select_sin_mirar_resultado(int maxfd, fd_set* conjunto) {
-    select(maxfd + 1, conjunto, nullptr, nullptr, nullptr);
+    (void)select(maxfd + 1, conjunto, nullptr, nullptr, nullptr);
 }
 
 // Se resuelve con una bandera que pone la manejadora, sin tratar EINTR.

@@ -20,15 +20,15 @@ int crear_servidor(int puerto) {
     sockaddr_in dir{};
     dir.sin_family = AF_INET;
     dir.sin_port = htons(puerto);
-    bind(sd, (sockaddr *)&dir, sizeof(dir));
-    listen(sd, 5);
+    (void)bind(sd, (sockaddr *)&dir, sizeof(dir));
+    (void)listen(sd, 5);
     return sd;
 }
 
 void atender(int c) {
     char buf[64];
     ssize_t n = read(c, buf, sizeof(buf));
-    if (n > 0) write(c, buf, n);
+    if (n > 0) (void)write(c, buf, n);
 }
 
 void cerrar_cliente(int fd) {

@@ -16,7 +16,7 @@ ssize_t write_n(int fd, const void *data, size_t n);
 // porque esa rama no se ejecutó. Caso real de una entrega .
 void bien_ramas_hermanas(int fd, uint16_t otra) {
     uint16_t len;
-    read_n(fd, &len, 2);
+    (void)read_n(fd, &len, 2);
     if (std::endian::native == std::endian::little) {
         len = std::byteswap(len); // red → host
     }
@@ -25,9 +25,9 @@ void bien_ramas_hermanas(int fd, uint16_t otra) {
         if (std::endian::native == std::endian::little) {
             len = std::byteswap(len); // host → red, solo para enviarlo
         }
-        write_n(fd, &len, 2);
+        (void)write_n(fd, &len, 2);
     } else if (otra > len) { // len sigue en orden de host aquí: NO debe avisar
-        write_n(fd, &otra, 2);
+        (void)write_n(fd, &otra, 2);
     }
 }
 
@@ -36,7 +36,7 @@ void bien_ramas_hermanas(int fd, uint16_t otra) {
 // tamaño local. Es un bug real y la excepción de ramas no debe taparlo.
 void bug_uso_despues_del_if(int fd, const char *origen, char *destino) {
     uint16_t len;
-    read_n(fd, &len, 2);
+    (void)read_n(fd, &len, 2);
     if (std::endian::native == std::endian::little) {
         len = std::byteswap(len); // red → host
     }
@@ -44,7 +44,7 @@ void bug_uso_despues_del_if(int fd, const char *origen, char *destino) {
     if (std::endian::native == std::endian::little) {
         len = std::byteswap(len); // host → red, para enviarlo
     }
-    write_n(fd, &len, 2);
+    (void)write_n(fd, &len, 2);
 
     memcpy(destino, origen, len); // BUG: len está en orden de red
 }

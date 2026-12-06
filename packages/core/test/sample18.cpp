@@ -34,9 +34,9 @@ void bug_offset(const char* texto) {
 // --- CORRECTO: la variable SÍ vino de la red (read_n) — impar es lo correcto ---
 void bien_recibido_de_red(int fd, char* buffer) {
     uint16_t longitud;
-    read_n(fd, &longitud, sizeof(longitud));
+    (void)read_n(fd, &longitud, sizeof(longitud));
     longitud = htons(longitud);
-    read_n(fd, buffer, longitud);
+    (void)read_n(fd, buffer, longitud);
 }
 
 // --- CORRECTO: convertido dos veces (par) antes de usarlo — vuelve al original ---
@@ -89,7 +89,7 @@ void bug_htonl(const char* texto, char* buffer) {
 // --- CORRECTO: while con variable recibida de la red (impar es correcto) ---
 void bien_while_recibido(int fd, char* buffer) {
     uint16_t restante;
-    read_n(fd, &restante, sizeof(restante));
+    (void)read_n(fd, &restante, sizeof(restante));
     restante = htons(restante);
     while (restante > 0) {
         restante--;
@@ -138,14 +138,14 @@ void bug_suma_como_tamano(int fd, const char* t1, const char* t2, char* mensaje)
     uint16_t l2 = strlen(t2);
     l1 = htons(l1);
     l2 = htons(l2);
-    sendto(fd, mensaje, l1 + l2 + 4, 0, mensaje, 4);
+    (void)sendto(fd, mensaje, l1 + l2 + 4, 0, mensaje, 4);
 }
 
 // CORRECTO: la suma está en posición de tamaño pero ningún sumando se
 // convirtió. No debe avisar.
 void bien_suma_como_tamano_sin_convertir(int fd, const char* t1, char* mensaje) {
     uint16_t l1 = strlen(t1);
-    sendto(fd, mensaje, l1 + 4, 0, mensaje, 4);
+    (void)sendto(fd, mensaje, l1 + 4, 0, mensaje, 4);
 }
 
 // CORRECTO: el desplazamiento usa una longitud que NO se ha convertido.
@@ -159,7 +159,7 @@ void bien_desplazamiento_anidado_sin_convertir(const char* texto, char* mensaje)
 void bug_desplazamiento_en_write_n(int fd, const char* texto, char* mensaje) {
     uint16_t longitud = strlen(texto);
     longitud = htons(longitud);
-    write_n(fd, mensaje + 2 + longitud, 2);
+    (void)write_n(fd, mensaje + 2 + longitud, 2);
 }
 
 // --- Envoltorios que no cambian el valor: paréntesis y casts ---
@@ -236,7 +236,7 @@ void bug_offset_menos_igual(const char* texto) {
 void bug_tamano_con_resta(int fd, const char* texto, char* mensaje) {
     uint16_t longitud = strlen(texto);
     longitud = htons(longitud);
-    write_n(fd, mensaje, 2048 - longitud);
+    (void)write_n(fd, mensaje, 2048 - longitud);
 }
 
 // CORRECTO: las mismas restas sin conversión previa. No deben avisar.
@@ -245,7 +245,7 @@ void bien_restas_sin_convertir(int fd, const char* texto, char* mensaje) {
     uint16_t offset = 2048;
     offset -= longitud;
     memcpy(mensaje + 2048 - longitud, texto, 2);
-    write_n(fd, mensaje, 2048 - longitud);
+    (void)write_n(fd, mensaje, 2048 - longitud);
     (void)offset;
 }
 
@@ -296,8 +296,8 @@ void bien_total_antes_de_convertir(int fd, const char* t1, char* mensaje) {
     uint16_t l1 = strlen(t1);
     int total = 4 + l1;
     l1 = htons(l1);
-    write_n(fd, mensaje, total);
-    write_n(fd, &l1, 2);
+    (void)write_n(fd, mensaje, total);
+    (void)write_n(fd, &l1, 2);
 }
 
 // --- Cadenas aditivas en comparaciones y en índices ---
@@ -340,19 +340,19 @@ void bien_comparacion_e_indice_sin_convertir(const char* texto, char* buffer, si
 void bug_tamano_suelto_sendto(int fd, const char* texto, char* mensaje) {
     uint16_t longitud = strlen(texto);
     longitud = htons(longitud);
-    sendto(fd, mensaje, longitud, 0, mensaje, 4);
+    (void)sendto(fd, mensaje, longitud, 0, mensaje, 4);
 }
 
 // BUG: lo mismo con write(), que tampoco se miraba.
 void bug_tamano_suelto_write(int fd, const char* texto, char* mensaje) {
     uint16_t longitud = strlen(texto);
     longitud = htons(longitud);
-    write(fd, mensaje, longitud);
+    (void)write(fd, mensaje, longitud);
 }
 
 // CORRECTO: mismas llamadas sin conversión previa. No deben avisar.
 void bien_tamano_suelto_sin_convertir(int fd, const char* texto, char* mensaje) {
     uint16_t longitud = strlen(texto);
-    sendto(fd, mensaje, longitud, 0, mensaje, 4);
-    write(fd, mensaje, longitud);
+    (void)sendto(fd, mensaje, longitud, 0, mensaje, 4);
+    (void)write(fd, mensaje, longitud);
 }

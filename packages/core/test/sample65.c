@@ -17,7 +17,7 @@ _Static_assert(sizeof(struct pdu_c11) == 2, "la PDU ocupa 2 bytes");
 
 void bien_static_assert_c11(int sd) {
     struct pdu_c11 pdu = {1, 2};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // NO debe avisar: static_assert de <assert.h> con sizeof(struct ...).
@@ -29,7 +29,7 @@ static_assert(sizeof(struct pdu_assert_h) == 2, "la PDU ocupa 2 bytes");
 
 void bien_static_assert_assert_h(int sd) {
     struct pdu_assert_h pdu = {1, 2};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // DEBE avisar: sin ninguna comprobación del tamaño, en la segunda variable
@@ -42,7 +42,7 @@ struct pdu_sin_comprobar {
 void bug_sin_static_assert(int sd) {
     struct pdu_sin_comprobar primera = {1, 2}, segunda = {3, 4};
     (void)primera;
-    write_n(sd, &segunda, sizeof(segunda));
+    (void)write_n(sd, &segunda, sizeof(segunda));
 }
 
 // Avisa struct-con-contenedor-direccion, y no struct-sin-static-assert: la
@@ -54,5 +54,5 @@ struct pdu_con_puntero {
 
 void bug_estructura_con_puntero(int sd) {
     struct pdu_con_puntero pdu = {3, "abc"};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }

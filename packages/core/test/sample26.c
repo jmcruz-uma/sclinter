@@ -110,7 +110,7 @@ int main(int argc, char* argv[]){
 	uint32_t info;
 	memcpy(pdu+2,&info,4);
 
-	write_n(sd,&dir_servidor,sizeof(dir_servidor));
+	(void)write_n(sd,&dir_servidor,sizeof(dir_servidor));
 
 	while(1){ //en bucle espera uno de dos sucesos
 

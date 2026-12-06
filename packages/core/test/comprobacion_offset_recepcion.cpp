@@ -9,7 +9,7 @@ ssize_t read_n(int fd, void* data, size_t n);
 // al analizar un mensaje entrante. Esto debe ser CORRECTO (no avisar).
 void bien_offset_en_recepcion(int fd, char* buffer) {
     uint16_t pos;
-    read_n(fd, &pos, sizeof(pos));
+    (void)read_n(fd, &pos, sizeof(pos));
     pos = htons(pos);
     char valor = buffer[pos];
     (void)valor;

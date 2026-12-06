@@ -8,20 +8,20 @@ ssize_t write_n(int fd, const void* data, size_t n);
 // --- Alias intra-función de lectura-con-socket-escucha ---
 
 void bug_alias_directo(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     int aux = sd;               // alias del socket de escucha
     char buf[64];
-    read(aux, buf, sizeof(buf)); // bug: debería ser csd
+    (void)read(aux, buf, sizeof(buf)); // bug: debería ser csd
     close(csd);
 }
 
 void bien_alias_de_csd(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     int conectado = csd;         // alias del socket CONECTADO, no del de escucha
     char buf[64];
-    read(conectado, buf, sizeof(buf)); // correcto
+    (void)read(conectado, buf, sizeof(buf)); // correcto
     close(csd);
 }
 
@@ -29,18 +29,18 @@ void bien_alias_de_csd(int sd, struct sockaddr* addr, socklen_t* len) {
 
 void manejar_conexion(int fd, struct sockaddr* addr, socklen_t* len) {
     char buf[64];
-    read(fd, buf, sizeof(buf));
+    (void)read(fd, buf, sizeof(buf));
 }
 
 void bug_paso_a_funcion_propia(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     manejar_conexion(sd, addr, len); // bug: se pasa el de escucha, no csd
     close(csd);
 }
 
 void bien_paso_a_funcion_propia(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     manejar_conexion(csd, addr, len); // correcto
     close(csd);
@@ -58,12 +58,12 @@ void bien_paso_antes_de_accept(int sd, struct sockaddr* addr, socklen_t* len) {
 // hace E/S con él. No debe avisar.
 void reenviar_a_todos(const int* fds, int n, int sd_conexion, const char* msg) {
     for (int i = 0; i < n; i++) {
-        if (fds[i] != sd_conexion) write_n(fds[i], msg, 8);
+        if (fds[i] != sd_conexion) (void)write_n(fds[i], msg, 8);
     }
 }
 
 void bien_paso_solo_para_comparar(int sd, int* fds, int n, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     close(csd);
     reenviar_a_todos(fds, n, sd, "mensaje");
@@ -75,7 +75,7 @@ void cerrar_servidor(int fd) {
 }
 
 void bien_paso_para_cerrar(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     close(csd);
     cerrar_servidor(sd);
@@ -85,11 +85,11 @@ void bien_paso_para_cerrar(int sd, struct sockaddr* addr, socklen_t* len) {
 // Debe avisar.
 void responder_con_copia(int fd) {
     int destino = fd;
-    write_n(destino, "ok", 2);
+    (void)write_n(destino, "ok", 2);
 }
 
 void bug_paso_y_copia_en_la_funcion(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     close(csd);
     responder_con_copia(sd);
@@ -101,7 +101,7 @@ void atender_cliente(int fd) {
 }
 
 void bug_paso_en_cadena(int sd, struct sockaddr* addr, socklen_t* len) {
-    listen(sd, 5);
+    (void)listen(sd, 5);
     int csd = accept(sd, addr, len);
     close(csd);
     atender_cliente(sd);
@@ -111,14 +111,14 @@ void bug_paso_en_cadena(int sd, struct sockaddr* addr, socklen_t* len) {
 
 void bug_alias_extremo_lectura(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
+    (void)pipe(mi_pipe);
     int fd_lectura = mi_pipe[0];
-    write_n(fd_lectura, &senal, sizeof(senal)); // bug: fd_lectura es el extremo de lectura
+    (void)write_n(fd_lectura, &senal, sizeof(senal)); // bug: fd_lectura es el extremo de lectura
 }
 
 void bien_alias_extremo_correcto(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
+    (void)pipe(mi_pipe);
     int fd_escritura = mi_pipe[1];
-    write_n(fd_escritura, &senal, sizeof(senal)); // correcto
+    (void)write_n(fd_escritura, &senal, sizeof(senal)); // correcto
 }

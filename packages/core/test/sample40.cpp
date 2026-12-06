@@ -118,7 +118,7 @@ void bug_todas_modeladas(char *destino, const char *origen, bool alterno) {
 // CONTROL — CALLA: el helper lee de la red (idioma correcto), sin ruido extra
 // ---------------------------------------------------------------------------
 
-void lee_limpio(int fd, uint16_t &v) { read_n(fd, &v, sizeof(v)); }
+void lee_limpio(int fd, uint16_t &v) { (void)read_n(fd, &v, sizeof(v)); }
 
 void bien_lee_de_red(int fd, char *destino, const char *origen) {
     uint16_t v = 0;

@@ -85,9 +85,9 @@ void misma_variable_dos_buffers(std::array<uint8_t, 6> mensaje, const char *alma
 void enviado_entre_medias(int sd, const uint8_t *origen) {
     struct { uint8_t a; uint8_t b; } pdu;
     std::memcpy(&pdu, origen, 2);
-    write_n(sd, &pdu, 2);
+    (void)write_n(sd, &pdu, 2);
     std::memcpy(&pdu, origen + 2, 2);
-    write_n(sd, &pdu, 2);
+    (void)write_n(sd, &pdu, 2);
 }
 
 // Puntero que avanza con `+=` en sentencias propias: el destino es
@@ -154,7 +154,7 @@ void ramas_excluyentes_construccion(int sd, bool suscribir, uint8_t id) {
         std::memcpy(pdu.data(), &UNSUB, 1);
     }
     std::memcpy(pdu.data() + 1, &id, 1);
-    write_n(sd, pdu.data(), pdu.size());
+    (void)write_n(sd, pdu.data(), pdu.size());
 }
 
 // ============================================================

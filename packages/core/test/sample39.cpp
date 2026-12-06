@@ -38,7 +38,7 @@ int no_toca_nada(uint16_t &seq, uint16_t &ack) {
 }
 
 // Resumen: "lo rellena de red" — el parámetro es destino de una lectura.
-void lee_de_red(int fd, uint16_t &v) { read_n(fd, &v, sizeof(v)); }
+void lee_de_red(int fd, uint16_t &v) { (void)read_n(fd, &v, sizeof(v)); }
 
 // Resumen: "le aplica 1 conversión" al valor entrante, sin origen de red.
 void convierte(uint16_t &v) { v = std::byteswap(v); }
@@ -51,7 +51,7 @@ void convierte(uint16_t &v) { v = std::byteswap(v); }
 // depende del camino, así que no hay veredicto posible.
 void a_veces_red(int fd, uint16_t &v, bool desde_red) {
     if (desde_red) {
-        read_n(fd, &v, sizeof(v));
+        (void)read_n(fd, &v, sizeof(v));
     } else {
         v = 7;
     }
@@ -67,7 +67,7 @@ void a_veces_red(int fd, uint16_t &v, bool desde_red) {
 // o sea orden de host. Como no se demuestra que el relleno se ejecute siempre,
 // el resumen es CONDICIONAL y lo resuelve el llamante.
 void lee_y_convierte(int fd, uint16_t &v) {
-    read_n(fd, &v, sizeof(v));
+    (void)read_n(fd, &v, sizeof(v));
     v = std::byteswap(v);
 }
 
@@ -151,7 +151,7 @@ void bug_doble_swap(int fd, char *buffer, const char *origen) {
 // dicen lo mismo.
 void calla_join_discrepante(int fd, char *buffer, const char *origen) {
     uint16_t v = 0;
-    read_n(fd, &v, sizeof(v));
+    (void)read_n(fd, &v, sizeof(v));
     lee_y_convierte(fd, v);
     v = std::byteswap(v);
     memcpy(buffer, origen, v);

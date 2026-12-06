@@ -11,37 +11,37 @@ ssize_t write_n(int fd, const void* data, size_t n);
 void bug_uso_antes_de_pipe() {
     int mi_pipe[2];
     char c;
-    read(mi_pipe[0], &c, 1);
-    pipe(mi_pipe);
+    (void)read(mi_pipe[0], &c, 1);
+    (void)pipe(mi_pipe);
 }
 
 void bien_orden(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
-    write(mi_pipe[1], &senal, sizeof(senal));
+    (void)pipe(mi_pipe);
+    (void)write(mi_pipe[1], &senal, sizeof(senal));
 }
 
 // --- extremos invertidos ---
 
 void bug_escribe_en_extremo_lectura(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
-    write(mi_pipe[0], &senal, sizeof(senal));
+    (void)pipe(mi_pipe);
+    (void)write(mi_pipe[0], &senal, sizeof(senal));
 }
 
 void bug_lee_de_extremo_escritura() {
     int mi_pipe[2];
-    pipe(mi_pipe);
+    (void)pipe(mi_pipe);
     char c;
-    read(mi_pipe[1], &c, 1);
+    (void)read(mi_pipe[1], &c, 1);
 }
 
 void bien_extremos_correctos(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
-    write(mi_pipe[1], &senal, sizeof(senal));
+    (void)pipe(mi_pipe);
+    (void)write(mi_pipe[1], &senal, sizeof(senal));
     char c;
-    read(mi_pipe[0], &c, 1);
+    (void)read(mi_pipe[0], &c, 1);
 }
 
 // --- las mismas dos reglas, pero con read_n/write_n en vez de read/write ---
@@ -49,29 +49,29 @@ void bien_extremos_correctos(int senal) {
 void bug_uso_antes_de_pipe_con_n() {
     int mi_pipe[2];
     char c;
-    read_n(mi_pipe[0], &c, 1);
-    pipe(mi_pipe);
+    (void)read_n(mi_pipe[0], &c, 1);
+    (void)pipe(mi_pipe);
 }
 
 void bug_escribe_en_extremo_lectura_con_n(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
-    write_n(mi_pipe[0], &senal, sizeof(senal));
+    (void)pipe(mi_pipe);
+    (void)write_n(mi_pipe[0], &senal, sizeof(senal));
 }
 
 void bug_lee_de_extremo_escritura_con_n() {
     int mi_pipe[2];
-    pipe(mi_pipe);
+    (void)pipe(mi_pipe);
     char c;
-    read_n(mi_pipe[1], &c, 1);
+    (void)read_n(mi_pipe[1], &c, 1);
 }
 
 void bien_extremos_correctos_con_n(int senal) {
     int mi_pipe[2];
-    pipe(mi_pipe);
-    write_n(mi_pipe[1], &senal, sizeof(senal));
+    (void)pipe(mi_pipe);
+    (void)write_n(mi_pipe[1], &senal, sizeof(senal));
     char c;
-    read_n(mi_pipe[0], &c, 1);
+    (void)read_n(mi_pipe[0], &c, 1);
 }
 
 // --- pipe() con std::array: el argumento es t.data() ---
@@ -79,8 +79,8 @@ void bien_extremos_correctos_con_n(int senal) {
 void bug_uso_antes_de_pipe_con_array() {
     std::array<int, 2> t;
     char c;
-    read(t[0], &c, 1);
-    pipe(t.data());
+    (void)read(t[0], &c, 1);
+    (void)pipe(t.data());
 }
 
 // --- tubería que no se crea nunca ---
@@ -90,12 +90,12 @@ void bug_uso_antes_de_pipe_con_array() {
 int tuberia_global[2];
 
 void manejadora_sin_tuberia(int senal) {
-    write(tuberia_global[1], &senal, sizeof(senal));
+    (void)write(tuberia_global[1], &senal, sizeof(senal));
 }
 
 int espera_sin_tuberia() {
     int senal = 0;
-    read_n(tuberia_global[0], &senal, sizeof(senal));
+    (void)read_n(tuberia_global[0], &senal, sizeof(senal));
     return senal;
 }
 
@@ -103,25 +103,25 @@ int espera_sin_tuberia() {
 std::array<int, 2> tuberia_array;
 
 void manejadora_sin_tuberia_array(int senal) {
-    write_n(tuberia_array[1], &senal, sizeof(senal));
+    (void)write_n(tuberia_array[1], &senal, sizeof(senal));
 }
 
 // SÍ debe avisar: array local que nunca recibe valor.
 void bug_local_sin_crear() {
     int sin_crear[2];
     char c;
-    read(sin_crear[0], &c, 1);
+    (void)read(sin_crear[0], &c, 1);
 }
 
 // NO debe avisar: la tubería se crea en otra función, con .data().
 std::array<int, 2> creada_en_otra;
 
 void crea_tuberia() {
-    pipe(creada_en_otra.data());
+    (void)pipe(creada_en_otra.data());
 }
 
 void usa_tuberia_creada(int senal) {
-    write(creada_en_otra[1], &senal, sizeof(senal));
+    (void)write(creada_en_otra[1], &senal, sizeof(senal));
 }
 
 // NO debe avisar: los elementos reciben valor con open().
@@ -133,7 +133,7 @@ void abre_fifo() {
 }
 
 void escribe_fifo(int senal) {
-    write(fifo_global[1], &senal, sizeof(senal));
+    (void)write(fifo_global[1], &senal, sizeof(senal));
 }
 
 // NO debe avisar: el array entero se pasa a una función propia, que puede
@@ -141,12 +141,12 @@ void escribe_fifo(int senal) {
 int pasada_entera[2];
 
 void prepara(int fd[2]) {
-    pipe(fd);
+    (void)pipe(fd);
 }
 
 void usa_pasada_entera(int senal) {
     prepara(pasada_entera);
-    write(pasada_entera[1], &senal, sizeof(senal));
+    (void)write(pasada_entera[1], &senal, sizeof(senal));
 }
 
 // NO debe avisar: un elemento se pasa por referencia a una función propia,
@@ -160,7 +160,7 @@ void abre_por_referencia(int& fd) {
 void usa_por_referencia() {
     char c;
     abre_por_referencia(por_referencia[0]);
-    read(por_referencia[0], &c, 1);
+    (void)read(por_referencia[0], &c, 1);
 }
 
 // SÍ debe avisar en usa_homonima_global: la llamada a pipe(homonima) de
@@ -169,10 +169,10 @@ int homonima[2];
 
 void crea_homonima_local(int senal) {
     int homonima[2];
-    pipe(homonima);
-    write(homonima[1], &senal, sizeof(senal));
+    (void)pipe(homonima);
+    (void)write(homonima[1], &senal, sizeof(senal));
 }
 
 void usa_homonima_global(int senal) {
-    write(homonima[1], &senal, sizeof(senal));
+    (void)write(homonima[1], &senal, sizeof(senal));
 }

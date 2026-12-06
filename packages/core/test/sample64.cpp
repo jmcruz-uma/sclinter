@@ -64,7 +64,7 @@ int main() {
     if (pipe(fd) < 0) return 1;
     pid_t pid = fork();
     if (pid == 0) {
-        write(fd[1], "x", 1);
+        (void)write(fd[1], "x", 1);
     } else {
         waitpid(pid, nullptr, 0);
     }

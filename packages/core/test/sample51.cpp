@@ -52,7 +52,7 @@ static_assert(sizeof(PduAMedias) == 8);
 // Caso de un caso observado: se declara la PDU y se envía sin tocarla.
 void struct_sin_rellenar(int sd) {
     Pdu suscripcion;
-    write_n(sd, &suscripcion, sizeof(suscripcion));
+    (void)write_n(sd, &suscripcion, sizeof(suscripcion));
 }
 
 // Caso de un caso observado: rellena un buffer y envía OTRO. El despiste es de
@@ -62,14 +62,14 @@ void rellena_uno_y_envia_otro(int sd, uint16_t valor) {
     std::array<char, 10> envio;
     std::memcpy(almacen.data(), &valor, 2);
     std::memcpy(almacen.data() + 2, &valor, 2);
-    write_n(sd, envio.data(), 6);
+    (void)write_n(sd, envio.data(), 6);
 }
 
 // Struct con inicializador en SOLO algunos campos: los otros dos siguen
 // llevando basura, así que se avisa igual.
 void struct_a_medias(int sd) {
     PduAMedias pdu;
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // ============================================================
@@ -80,20 +80,20 @@ void struct_a_medias(int sd) {
 void rellenado_con_memcpy(int sd, uint16_t valor) {
     std::array<char, 6> mensaje;
     std::memcpy(mensaje.data(), &valor, 2);
-    write_n(sd, mensaje.data(), 6);
+    (void)write_n(sd, mensaje.data(), 6);
 }
 
 // Reenvío de lo recibido.
 void rellenado_con_read(int sd, int otro_fd) {
     std::array<char, 6> mensaje;
-    read_n(otro_fd, mensaje.data(), 6);
-    write_n(sd, mensaje.data(), 6);
+    (void)read_n(otro_fd, mensaje.data(), 6);
+    (void)write_n(sd, mensaje.data(), 6);
 }
 
 // Declaración con inicializador: el buffer queda en un estado conocido.
 void declarado_con_inicializador(int sd) {
     Pdu pdu{};
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // Construido con paréntesis. OJO, esto no es una sutileza de estilo: con un
@@ -103,23 +103,23 @@ void declarado_con_inicializador(int sd) {
 // en C++. Estos tres casos daban falso positivo sobre casos reales.
 void construido_con_parentesis(int sd, char **argv) {
     std::string dominio(argv[3]);
-    write_n(sd, dominio.data(), dominio.size());
+    (void)write_n(sd, dominio.data(), dominio.size());
 }
 
 void construido_con_parentesis_dos_args(int sd, char **argv, int longitud) {
     std::string dominio(argv[3], longitud);
-    write_n(sd, dominio.data(), dominio.size());
+    (void)write_n(sd, dominio.data(), dominio.size());
 }
 
 void construido_con_parentesis_y_literal(int sd, char **argv) {
     std::string dominio(argv[3], 3);
-    write_n(sd, dominio.data(), dominio.size());
+    (void)write_n(sd, dominio.data(), dominio.size());
 }
 
 // Struct con TODOS los campos inicializados por defecto.
 void struct_con_todos_los_valores(int sd) {
     PduConValores pdu;
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // Se pasa a otra función que puede rellenarlo. No hace falta ninguna
@@ -127,12 +127,12 @@ void struct_con_todos_los_valores(int sd) {
 void rellenado_por_otra_funcion(int sd) {
     Pdu pdu;
     rellena_pdu(&pdu);
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 // Parámetro: lo rellena quien llama, no se mira.
 void buffer_recibido_como_parametro(int sd, std::array<char, 6> &mensaje) {
-    write_n(sd, mensaje.data(), 6);
+    (void)write_n(sd, mensaje.data(), 6);
 }
 
 // AVISA, con otro mensaje: un búfer static no tiene basura, empieza con todos
@@ -140,14 +140,14 @@ void buffer_recibido_como_parametro(int sd, std::array<char, 6> &mensaje) {
 // mensaje no puede decir que no tiene ningún valor válido.
 void static_sin_rellenar(int sd) {
     static std::array<char, 6> mensaje;
-    write_n(sd, mensaje.data(), 6);
+    (void)write_n(sd, mensaje.data(), 6);
 }
 
 // AVISA, con el mensaje de static para un struct con solo algunos valores
 // por defecto: los campos que no lo tienen valen 0.
 void static_a_medias(int sd) {
     static PduAMedias pdu;
-    write_n(sd, &pdu, sizeof(pdu));
+    (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
 int main() {
