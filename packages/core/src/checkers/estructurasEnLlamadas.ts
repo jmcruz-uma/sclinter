@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente } from "./scopeResolution";
 import { LECTURAS } from "./funcionesDeES";
+import { elementoDeContenedor } from "./tipoDeExpresion";
 
 // Helper COMPARTIDO (no es una regla): encontrar las estructuras de tipos
 // definidos en el fichero que se pasan enteras a una llamada (memcpy, E/S…),
@@ -132,18 +133,13 @@ function formaDeclarada(
     // `T var;` el `type` ya es el nombre.
     const tipo = esEstructura(typeNode)
       ? typeNode.childForFieldName("name")?.text ?? null
-      : typeNode.text.replace(/\s+/g, "");
+      : typeNode.text.replace(/\b(?:struct|class)\s+/g, "").replace(/\s+/g, "");
     if (!tipo) return null;
     return { tipo, forma: dimensiones === 1 ? "array" : punteros === 1 ? "puntero" : "valor" };
   }
   return null;
 }
 
-/** Tipo de los elementos de un `std::array<T, N>` o de un `std::vector<T>`. */
-function elementoDeContenedor(tipo: string): string | null {
-  const m = /^(?:std::)?(?:array<(?:struct|class)?(\w+),.+|vector<(?:struct|class)?(\w+)>)$/.exec(tipo);
-  return m ? m[1] ?? m[2] : null;
-}
 
 const CASTS_DE_CXX = ["reinterpret_cast", "static_cast", "const_cast"];
 
@@ -206,7 +202,7 @@ export function estructurasEnLlamadas(
    * un std::vector de estructuras conocidas. */
   const elementoDe = (uso: Parser.SyntaxNode, nombre: string): string | null => {
     const d = declarada(uso, nombre);
-    const elemento = d?.forma === "array" ? d.tipo : d?.forma === "valor" ? elementoDeContenedor(d.tipo) : null;
+    const elemento = d?.forma === "array" ? d.tipo : d?.forma === "valor" ? elementoDeContenedor(d.tipo.replace(/^std::/, "")) : null;
     return elemento && tipos.has(elemento) ? elemento : null;
   };
 

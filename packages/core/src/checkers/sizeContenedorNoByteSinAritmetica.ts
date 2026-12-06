@@ -1,5 +1,8 @@
 import Parser from "web-tree-sitter";
 import { ES_COMPLETA } from "./funcionesDeES";
+import { declaracionVigente } from "./scopeResolution";
+import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
+import { elementoDeContenedor, tipoDeExpresion } from "./tipoDeExpresion";
 
 // Regla: contenedor.size() a pelo (sin ninguna aritmética alrededor)
 // como tercer argumento de memcpy o de las ocho funciones de E/S, donde
@@ -14,6 +17,12 @@ import { ES_COMPLETA } from "./funcionesDeES";
 // NO se avisa — a propósito. En cuanto hay aritmética de por medio, ya
 // no se puede asumir que el estudiante confundió elementos con bytes;
 // podría estar corrigiendo el propio problema que esta regla busca.
+//
+// El contenedor se resuelve con la declaración visible en el punto de la
+// llamada (checkers/scopeResolution.ts), así que puede ser una variable local,
+// un parámetro o una variable global. También puede ser un campo de una
+// estructura definida en el fichero (`s.datos`, `p->datos`) o un elemento
+// (`v[i]`), resueltos con checkers/tipoDeExpresion.ts.
 
 export interface Finding {
   startIndex: number;
@@ -29,15 +38,6 @@ const ONE_BYTE_TYPES = new Set([
   // spellings BSD/GNU, también de 1 byte (sys/types.h)
   "u_int8_t", "u_char",
 ]);
-
-function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = node;
-  while (n) {
-    if (n.type === "function_definition") return n;
-    n = n.parent;
-  }
-  return null;
-}
 
 /** Tipo de elemento de un `std::array<T,N>` / `std::vector<T>`, resuelto
  * SOBRE EL ÁRBOL: el tipo es un `template_type` cuyo `arguments` es un
@@ -72,76 +72,52 @@ function tipoDeElemento(typeNode: Parser.SyntaxNode): string | null {
   return primero.text.replace(/\s+/g, "");
 }
 
-/** Nombre -> tipo de elemento (normalizado) para std::array<T,N>/std::vector<T> declarados en la función. */
-function containerElementTypes(functionNode: Parser.SyntaxNode): Map<string, string> {
-  const result = new Map<string, string>();
-  function walk(n: Parser.SyntaxNode) {
-    if (n.type === "declaration" || n.type === "parameter_declaration") {
-      const typeNode = n.childForFieldName("type");
-      const declNode = n.childForFieldName("declarator");
-      if (typeNode && declNode) {
-        const elemento = tipoDeElemento(typeNode);
-        if (elemento) {
-          let cur: Parser.SyntaxNode | null = declNode;
-          while (cur && cur.type !== "identifier") {
-            cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
-          }
-          if (cur) result.set(cur.text, elemento);
-        }
-      }
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-  walk(functionNode);
-  return result;
-}
-
 export function findSizeContenedorNoByteSinAritmeticaIssues(
   tree: Parser.Tree,
   _language: Parser.Language
 ): Finding[] {
   const findings: Finding[] = [];
+  let tipos: Map<string, TipoDeEstructura> | null = null;
 
-  function walkFunctions(fn: Parser.SyntaxNode) {
-    if (fn.type === "function_definition") {
-      const elementTypes = containerElementTypes(fn);
-      if (elementTypes.size > 0) {
-        function walk(n: Parser.SyntaxNode) {
-          if (n.type === "call_expression") {
-            const func = n.childForFieldName("function");
-            const bare = func?.text.replace(/^.*::/, "");
-            if (func && bare && FUNCS.includes(bare)) {
-              const args = n.childForFieldName("arguments");
-              const sizeArg = args?.namedChildren[2];
-              if (sizeArg?.type === "call_expression") {
-                const sizeFunc = sizeArg.childForFieldName("function");
-                if (sizeFunc?.type === "field_expression") {
-                  const obj = sizeFunc.childForFieldName("argument");
-                  const field = sizeFunc.childForFieldName("field");
-                  if (field?.text === "size" && obj?.type === "identifier") {
-                    const elemType = elementTypes.get(obj.text);
-                    if (elemType && !ONE_BYTE_TYPES.has(elemType)) {
-                      findings.push({
-                        startIndex: sizeArg.startIndex,
-                        endIndex: sizeArg.endIndex,
-                        message:
-                          `${obj.text}.size() da el número de ELEMENTOS (tipo ${elemType}, no de 1 byte), ` +
-                          `no el número de bytes. En ${bare}() aquí hace falta la cuenta de bytes.`,
-                      });
-                    }
-                  }
-                }
-              }
-            }
+  /** Tipo de los elementos del contenedor `obj`. Un nombre se resuelve con la
+   * declaración visible en este punto (local, parámetro o global); un campo
+   * (`s.datos`, `p->datos`) o un elemento (`v[i]`), contra las estructuras
+   * definidas en el fichero. */
+  function tipoDeElementoDe(obj: Parser.SyntaxNode): string | null {
+    if (obj.type === "identifier") {
+      const typeNode = declaracionVigente(obj, obj.text)?.childForFieldName("type");
+      return typeNode ? tipoDeElemento(typeNode) : null;
+    }
+    tipos ??= tiposDeEstructura(tree.rootNode);
+    const t = tipoDeExpresion(obj, tipos);
+    return t && t.dimensiones === 0 && t.punteros === 0 ? elementoDeContenedor(t.base) : null;
+  }
+
+  function walk(n: Parser.SyntaxNode) {
+    if (n.type === "call_expression") {
+      const func = n.childForFieldName("function");
+      const bare = func?.text.replace(/^.*::/, "");
+      if (func && bare && FUNCS.includes(bare)) {
+        const sizeArg = n.childForFieldName("arguments")?.namedChildren[2];
+        const sizeFunc = sizeArg?.type === "call_expression" ? sizeArg.childForFieldName("function") : null;
+        const obj = sizeFunc?.type === "field_expression" ? sizeFunc.childForFieldName("argument") : null;
+        if (sizeArg && obj && sizeFunc?.childForFieldName("field")?.text === "size") {
+          const elemType = tipoDeElementoDe(obj);
+          if (elemType && !ONE_BYTE_TYPES.has(elemType)) {
+            findings.push({
+              startIndex: sizeArg.startIndex,
+              endIndex: sizeArg.endIndex,
+              message:
+                `${obj.text}.size() da el número de ELEMENTOS (tipo ${elemType}, no de 1 byte), ` +
+                `no el número de bytes. En ${bare}() aquí hace falta la cuenta de bytes.`,
+            });
           }
-          for (const child of n.namedChildren) walk(child);
         }
-        walk(fn);
       }
     }
-    for (const child of fn.namedChildren) walkFunctions(child);
+    for (const child of n.namedChildren) walk(child);
   }
-  walkFunctions(tree.rootNode);
+  walk(tree.rootNode);
 
   return findings;
 }

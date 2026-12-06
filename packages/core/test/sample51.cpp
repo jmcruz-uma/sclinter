@@ -135,6 +135,21 @@ void buffer_recibido_como_parametro(int sd, std::array<char, 6> &mensaje) {
     write_n(sd, mensaje.data(), 6);
 }
 
+// AVISA, con otro mensaje: un búfer static no tiene basura, empieza con todos
+// sus bytes a 0. Enviarlo sin rellenar sigue siendo el mismo olvido, pero el
+// mensaje no puede decir que no tiene ningún valor válido.
+void static_sin_rellenar(int sd) {
+    static std::array<char, 6> mensaje;
+    write_n(sd, mensaje.data(), 6);
+}
+
+// AVISA, con el mensaje de static para un struct con solo algunos valores
+// por defecto: los campos que no lo tienen valen 0.
+void static_a_medias(int sd) {
+    static PduAMedias pdu;
+    write_n(sd, &pdu, sizeof(pdu));
+}
+
 int main() {
     return 0;
 }

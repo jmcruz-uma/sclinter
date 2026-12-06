@@ -200,3 +200,12 @@ void estructura_con_puntero(int sd) {
     PduConPuntero pdu{};
     write_n(sd, &pdu, sizeof(pdu));
 }
+
+// DEBE avisar: el nombre del tipo empieza por "struct". Dentro de la plantilla
+// no hay que confundirlo con la palabra struct seguida del nombre "_mensaje".
+struct struct_mensaje { uint8_t tipo; uint16_t longitud; };
+
+void array_de_tipo_que_empieza_por_struct(int sd) {
+    std::array<struct_mensaje, 3> mensajes{};
+    write_n(sd, mensajes.data(), sizeof(mensajes));
+}

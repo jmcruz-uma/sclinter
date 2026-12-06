@@ -4,7 +4,7 @@ import Parser from "web-tree-sitter";
 // (siempre puntero, sin excepción en C++), o bien un identificador cuyo
 // tipo declarado contiene un `*` en cualquier nivel (char*, void*,
 // int**, ...). Da el tamaño del puntero (normalmente 8 bytes en
-// x86-64), nunca el tamaño de lo que hay detrás.
+// x86-64), nunca el tamaño de aquello a lo que apunta.
 //
 // SIN restricción de dónde aparece — no solo dentro de memcpy ni de las
 // funciones de E/S. Sustituye por completo a memcpy-sizeof-puntero
@@ -95,7 +95,7 @@ export function findSizeofPunteroIssues(
           endIndex: n.endIndex,
           message:
             `sizeof(${value.text}) mide el puntero (normalmente 8 bytes), no el objeto al que apunta. ` +
-            `¿Querías el tamaño de lo que realmente hay ahí?`,
+            `¿Querías el tamaño de ese objeto?`,
         });
       } else if (value?.type === "identifier") {
         const fn = enclosingFunction(n);
@@ -105,9 +105,9 @@ export function findSizeofPunteroIssues(
             startIndex: n.startIndex,
             endIndex: n.endIndex,
             message:
-              `sizeof(${value.text}) mide el puntero (normalmente 8 bytes), no lo que ` +
+              `sizeof(${value.text}) mide el puntero (normalmente 8 bytes), no a lo que ` +
               `apunta, y ${value.text} está declarado como puntero. ¿Querías el tamaño ` +
-              `real de lo que hay detrás?`,
+              `de aquello a lo que apunta?`,
           });
         } else if (clase === "array-de-punteros") {
           findings.push({

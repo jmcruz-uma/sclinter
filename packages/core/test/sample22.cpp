@@ -130,3 +130,51 @@ void bug_beta_tamano_constante_no_byte(int sd) {
     std::array<uint16_t, TAM_BUFFER> datos{};
     read_n(sd, datos.data(), datos.size());
 }
+
+// --- BETA: el contenedor es una variable global, como el array de estructuras
+// de un examen real. DEBE avisar. ---
+struct Registro { uint16_t id; uint32_t valor; };
+static_assert(sizeof(Registro) == 8);
+std::array<Registro, 4> registros_globales{};
+
+void bug_beta_global(int sd) {
+    write_n(sd, registros_globales.data(), registros_globales.size());
+}
+
+// --- CORRECTO: global de 1 byte. No debe avisar. ---
+std::array<char, 16> texto_global{};
+
+void bien_beta_global_de_bytes(int sd) {
+    read_n(sd, texto_global.data(), texto_global.size());
+}
+
+// --- Control de ámbito: una variable local de 1 byte con el mismo nombre que
+// la global de estructuras la tapa, así que aquí no se avisa. ---
+void bien_beta_local_tapa_global(int sd) {
+    std::array<uint8_t, 8> registros_globales{};
+    write_n(sd, registros_globales.data(), registros_globales.size());
+}
+
+// --- BETA: el contenedor es un campo de una estructura, con `.` y con `->`,
+// o un elemento de un array de contenedores. DEBEN avisar. ---
+struct Mensaje {
+    uint16_t tipo;
+    std::array<uint16_t, 8> valores;
+    std::array<char, 8> nombre;
+};
+static_assert(sizeof(Mensaje) == 26);
+
+void bug_beta_campo(int sd, Mensaje &m, Mensaje *p) {
+    write_n(sd, m.valores.data(), m.valores.size());
+    read_n(sd, p->valores.data(), p->valores.size());
+}
+
+void bug_beta_elemento(int sd) {
+    std::array<std::vector<uint32_t>, 2> listas{};
+    write_n(sd, listas[0].data(), listas[0].size());
+}
+
+// --- CORRECTO: campo de 1 byte. No debe avisar. ---
+void bien_beta_campo_de_bytes(int sd, Mensaje &m) {
+    write_n(sd, m.nombre.data(), m.nombre.size());
+}

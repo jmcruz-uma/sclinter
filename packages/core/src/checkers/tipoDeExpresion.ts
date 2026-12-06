@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente } from "./scopeResolution";
-import { TipoDeEstructura } from "./estructurasEnLlamadas";
+import type { TipoDeEstructura } from "./estructurasEnLlamadas";
 
 // Helper COMPARTIDO (no es una regla): el tipo de una expresión formada por
 // nombres, campos, subíndices y desreferencias (`x`, `s.campo`, `p->campo`,
@@ -25,11 +25,16 @@ const esEstructura = (n: Parser.SyntaxNode | null | undefined) =>
   n?.type === "struct_specifier" || n?.type === "class_specifier";
 
 /** Nombre del tipo base escrito en `typeNode`: el de la estructura si es
- * `struct X`, o el texto sin espacios ni `std::`. */
+ * `struct X`, o el texto sin espacios ni `std::`. La palabra `struct` o `class`
+ * dentro de una plantilla (`array<struct pdu, 4>`) se quita antes que los
+ * espacios, que es cuando aún se distingue de un nombre como `structure_t`. */
 function baseDe(typeNode: Parser.SyntaxNode): string | null {
   return esEstructura(typeNode)
     ? typeNode.childForFieldName("name")?.text ?? null
-    : typeNode.text.replace(/\s+/g, "").replace(/^std::/, "");
+    : typeNode.text
+        .replace(/\b(?:struct|class)\s+/g, "")
+        .replace(/\s+/g, "")
+        .replace(/^std::/, "");
 }
 
 /** Nombre que introduce un declarador y el tipo que le da sobre `base`. */
@@ -93,10 +98,27 @@ export function tipoQueDevuelve(definicion: Parser.SyntaxNode): TipoResuelto | n
   return base ? { base, dimensiones: 0, punteros: 0 } : null;
 }
 
-/** Tipo de los elementos de un `array<T, N>` o un `vector<T>` (ya sin std::). */
-function elementoDeContenedor(base: string): string | null {
-  const m = /^(?:array<(?:struct|class)?([\w:]+),.+|vector<(?:struct|class)?([\w:]+)>)$/.exec(base);
-  const e = m ? m[1] ?? m[2] : null;
+/** Tipo de los elementos de un `array<T, N>` o un `vector<T>` (ya sin std:: ni
+ * espacios, como los deja baseDe). T es el primer argumento de la plantilla y puede ser a su vez una
+ * plantilla (`array<vector<uint32_t>,2>`), así que se cuentan los `<` y `>`
+ * para encontrar la coma que lo cierra. */
+export function elementoDeContenedor(base: string): string | null {
+  const m = /^(array|vector)</.exec(base);
+  if (!m || !base.endsWith(">")) return null;
+  let nivel = 0;
+  let fin = -1;
+  for (let i = m[0].length; i < base.length - 1; i++) {
+    const c = base[i];
+    if (c === "<" || c === "(") nivel++;
+    else if (c === ">" || c === ")") nivel--;
+    else if (c === "," && nivel === 0) {
+      fin = i;
+      break;
+    }
+  }
+  // Un vector no lleva más argumentos; un array tiene que llevar el tamaño.
+  if (m[1] === "array" && fin < 0) return null;
+  const e = base.slice(m[0].length, fin < 0 ? base.length - 1 : fin);
   return e ? e.replace(/^std::/, "") : null;
 }
 

@@ -3,8 +3,11 @@ import { identificadorBase } from "./memcpyRepeatedDestination";
 import { ESCRITURAS } from "./funcionesDeES";
 
 // Regla: se envía (write/write_n/send/sendto) un buffer declarado en la
-// función en el que no se ha escrito nada. Viaja con lo que hubiera en esa
-// memoria.
+// función en el que no se ha escrito nada, así que lo que se envía no tiene
+// ningún valor válido. Si el búfer es `static`, empieza con todos sus bytes a
+// 0, y el mensaje lo dice; enviar ceros sin haberlo rellenado sigue siendo el
+// mismo olvido. Si es un struct con valor por defecto en solo algunos campos,
+// el mensaje habla de los campos que no lo tienen.
 //
 // La regla persigue la CONSECUENCIA, no la intención. Los dos casos reales
 // del conjunto de pruebas llegan al mismo sitio por caminos distintos:
@@ -65,20 +68,22 @@ function recorre(n: Parser.SyntaxNode, visita: (n: Parser.SyntaxNode) => void) {
   for (const hijo of n.namedChildren) recorre(hijo, visita);
 }
 
-/** Structs/clases del fichero cuyos campos tienen TODOS inicializador por
- * defecto (sonda del árbol: cada `field_declaration` lleva entonces un campo
- * `default_value`). Un struct sin campos no cuenta: no hay nada que
- * inicializar y enviarlo sigue sin tener sentido. */
-function structsTotalmenteInicializados(root: Parser.SyntaxNode): Set<string> {
-  const nombres = new Set<string>();
+/** Structs/clases del fichero con inicializador por defecto en sus campos
+ * (sonda del árbol: la `field_declaration` lleva entonces un campo
+ * `default_value`): "todos" si lo tienen todos, "algunos" si solo parte. Un
+ * struct sin campos no cuenta: no hay nada que inicializar y enviarlo sigue
+ * sin tener sentido. */
+function structsConValoresPorDefecto(root: Parser.SyntaxNode): Map<string, "todos" | "algunos"> {
+  const nombres = new Map<string, "todos" | "algunos">();
   recorre(root, (n) => {
     if (n.type !== "struct_specifier" && n.type !== "class_specifier") return;
     const nombre = n.childForFieldName("name")?.text;
     const cuerpo = n.childForFieldName("body");
     if (!nombre || !cuerpo) return;
     const campos = cuerpo.namedChildren.filter((c) => c.type === "field_declaration");
-    if (campos.length === 0) return;
-    if (campos.every((c) => c.childForFieldName("default_value") !== null)) nombres.add(nombre);
+    const conValor = campos.filter((c) => c.childForFieldName("default_value") !== null).length;
+    if (conValor === 0) return;
+    nombres.set(nombre, conValor === campos.length ? "todos" : "algunos");
   });
   return nombres;
 }
@@ -120,6 +125,11 @@ function declaracionesSinInicializador(fnDef: Parser.SyntaxNode): Map<string, Pa
   return declaraciones;
 }
 
+/** Una variable local `static` no tiene basura: empieza con todos sus bytes a 0. */
+function esStatic(declaracion: Parser.SyntaxNode): boolean {
+  return declaracion.namedChildren.some((h) => h.type === "storage_class_specifier" && h.text === "static");
+}
+
 function tipoDeclarado(declaracion: Parser.SyntaxNode): string {
   const tipo = declaracion.childForFieldName("type");
   if (!tipo) return "";
@@ -136,7 +146,7 @@ export function findEnvioDeBufferSinRellenarIssues(
   _language: Parser.Language
 ): Finding[] {
   const findings: Finding[] = [];
-  const yaInicializados = structsTotalmenteInicializados(tree.rootNode);
+  const valoresPorDefecto = structsConValoresPorDefecto(tree.rootNode);
 
   recorre(tree.rootNode, (fnDef) => {
     if (fnDef.type !== "function_definition") return;
@@ -159,7 +169,8 @@ export function findEnvioDeBufferSinRellenarIssues(
     for (const { nombre, llamada, buffer, fn } of envios) {
       const declaracion = declaraciones.get(nombre);
       if (!declaracion) continue;
-      if (yaInicializados.has(tipoDeclarado(declaracion))) continue;
+      const porDefecto = valoresPorDefecto.get(tipoDeclarado(declaracion));
+      if (porDefecto === "todos") continue;
 
       let otrasApariciones = 0;
       recorre(fnDef, (n) => {
@@ -177,8 +188,14 @@ export function findEnvioDeBufferSinRellenarIssues(
           endIndex: buffer.endIndex,
           message:
             `${fn}() envía ${nombre}, pero en toda la función no se escribe nada en ` +
-            `${nombre}, así que se manda lo que hubiera en esa memoria. Revisa si te has ` +
-            `olvidado de rellenarlo, o si rellenaste otra variable por error.`,
+            (esStatic(declaracion)
+              ? porDefecto === "algunos"
+                ? `${nombre}. Como es static, los campos sin valor por defecto valen 0. `
+                : `${nombre}. Como es static, todos sus bytes valen 0. `
+              : porDefecto === "algunos"
+                ? `${nombre}, así que los campos sin valor por defecto no tienen ningún valor válido. `
+                : `${nombre}, así que no tiene ningún valor válido. `) +
+            `Revisa si te has olvidado de rellenarlo, o si rellenaste otra variable por error.`,
         });
       }
     }
