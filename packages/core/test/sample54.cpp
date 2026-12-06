@@ -81,3 +81,81 @@ uint32_t bien_destino_mas_ancho(uint16_t numero) {
     uint32_t convertido = htons(numero);
     return convertido;
 }
+
+// ---------------------------------------------------------------------------
+// El destino también puede ser a lo que apunta un puntero, el valor que
+// devuelve la función o el parámetro de una función propia, y el resultado
+// también se guarda con un operador compuesto como `|=`.
+// ---------------------------------------------------------------------------
+
+// AVISA (B): lo que hay en *p es de un byte.
+void bug_destino_desreferenciado(uint8_t *p, uint16_t numero) {
+    *p = htons(numero);
+}
+
+// AVISA (A): el argumento es lo que hay en *p, de cuatro bytes.
+uint16_t bug_argumento_desreferenciado(const uint32_t *p) {
+    uint16_t convertido = htons(*p);
+    return convertido;
+}
+
+// AVISA (B): la función devuelve un byte.
+uint8_t bug_devuelve_un_byte(uint16_t numero) {
+    return htons(numero);
+}
+
+// AVISA (D3): la función devuelve un int.
+int bug_devuelve_int(uint16_t numero) {
+    return ntohs(numero);
+}
+
+void guarda_byte(uint8_t &destino, uint8_t valor) {
+    destino = valor;
+}
+
+void guarda_entero(int &destino, int valor) {
+    destino = valor;
+}
+
+// AVISA (B) y (D3): el parámetro de la función propia es de un byte y de tipo int.
+void bug_parametros(uint8_t &b, int &e, uint16_t numero) {
+    guarda_byte(b, htons(numero));
+    guarda_entero(e, htons(numero));
+}
+
+// AVISA (B): `|=` guarda el resultado en un campo de un byte.
+uint8_t bug_operador_compuesto(uint8_t marca, uint16_t numero) {
+    marca |= htons(numero);
+    return marca;
+}
+
+// CALLA: la función devuelve dos bytes.
+uint16_t bien_devuelve_dos_bytes(uint16_t numero) {
+    return htons(numero);
+}
+
+void guarda_dos_bytes(uint16_t &destino, uint16_t valor) {
+    destino = valor;
+}
+
+// CALLA: el parámetro es de dos bytes, y lo que hay en *p también.
+void bien_parametro_y_puntero(uint16_t &d, uint16_t *p, uint16_t numero) {
+    guarda_dos_bytes(d, htons(numero));
+    *p = htons(numero);
+}
+
+// CALLA: con dos funciones del mismo nombre no se sabe cuál se llama. Aquí se
+// llama a la de un parámetro, que es de dos bytes; tomar la otra sería un falso
+// positivo.
+void sobrecargada(uint16_t valor) { (void)valor; }
+void sobrecargada(uint8_t valor, int extra) { (void)valor; (void)extra; }
+
+void bien_sobrecarga(uint16_t numero) {
+    sobrecargada(htons(numero));
+}
+
+// CALLA: el return es de la lambda, no de la función que la contiene.
+uint8_t bien_return_de_lambda(uint16_t numero) {
+    auto convierte = [](uint16_t n) { return htons(n); };
+    return static_cast<uint8_t>(convierte(numero) & 0xFF);
+}

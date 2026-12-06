@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
-import { declaracionVigente, textoDelTipo } from "./scopeResolution";
+import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
+import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "./tipoDeExpresion";
 
 // Regla: la conversión de orden de bytes no encaja con la anchura del dato.
 // Seis formas, todas silenciosas hoy y todas medidas sobre el conjunto de pruebas
@@ -59,8 +60,22 @@ import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 // definición). `int`, `short`, `long` y sus variantes sin signo no lo son —
 // el estándar solo fija mínimos—, y son justo las que disparan (D1/D2/D3).
 //
-// Un campo de un struct del sistema (`sin_port`) no se puede resolver: como
-// destino no cuenta y se calla. Ante la duda, silencio.
+// El argumento y el destino pueden ser una variable, un campo (`s.campo`,
+// `p->campo`), un elemento (`v[i]`, `s.lista[i]`) o a lo que apunta un
+// puntero (`*p`), y su tipo se resuelve con checkers/tipoDeExpresion.ts contra
+// las estructuras definidas en el fichero. El resultado puede guardarse con
+// `=` o con un operador compuesto (`|=`, `+=`…, pero no `<<=` ni `>>=`, cuyo
+// operando derecho es un número de posiciones). El destino también puede ser
+// el tipo que devuelve la función, en `return conv(...)`, o el del parámetro,
+// en `f(conv(...))`, si `f` está definida en el fichero y una sola vez: con
+// sobrecargas no se sabe a cuál se llama. Un return dentro de una lambda no
+// cuenta, porque el tipo que devuelve la lambda no está escrito. Un campo de
+// un struct del sistema (`sin_port`) no se puede resolver: como destino no
+// cuenta y se calla. Ante la duda, silencio.
+//
+// El destino se mira aunque el argumento no se pueda resolver
+// (`int n = htons(strlen(s))`): lo que se avisa entonces depende solo del
+// destino.
 //
 // CONTROL: las soluciones oficiales del profesor siguen a CERO. No es
 // casualidad — declaran siempre la anchura (`uint16_t puerto = std::stoi(...)`,
@@ -120,30 +135,79 @@ function pelado(node: Parser.SyntaxNode | null): string {
   return node ? node.text.replace(/\s+/g, "").replace(/^.*::/, "") : "";
 }
 
-/** Tipo declarado de `nombre` en el punto `uso`, normalizado. */
-function tipoDeclarado(uso: Parser.SyntaxNode, nombre: string): string | null {
-  const decl = declaracionVigente(uso, nombre);
-  if (!decl) return null;
-  return textoDelTipo(decl).replace(/^std::/, "") || null;
-}
+const DESTINOS = ["identifier", "field_expression", "subscript_expression", "pointer_expression"];
 
-/** Variable a la que se asigna el resultado: `x = conv(...)` o `T x = conv(...)`.
- * Solo identificadores — un campo de un struct del sistema no se resuelve. */
-function destinoDe(llamada: Parser.SyntaxNode): Parser.SyntaxNode | null {
-  let n: Parser.SyntaxNode | null = llamada;
-  while (n?.parent?.type === "parenthesized_expression" || n?.parent?.type === "cast_expression") {
+/** Operadores de asignación cuyo operando derecho acaba guardado en el
+ * izquierdo. En `x <<= n` y `x >>= n` el operando derecho es un número de
+ * posiciones, no un valor que se guarde. */
+const ASIGNACIONES = new Set(["=", "|=", "&=", "^=", "+=", "-=", "*=", "/=", "%="]);
+
+/** Adónde va a parar el resultado de la conversión y con qué tipo. */
+type Destino =
+  | { clase: "variable"; texto: string; tipo: string | null }
+  | { clase: "retorno"; funcion: string; tipo: string | null }
+  | { clase: "parametro"; funcion: string; parametro: string; tipo: string | null };
+
+const escalar = (t: TipoResuelto | null) => (t && t.dimensiones === 0 && t.punteros === 0 ? t.base : null);
+
+/** El destino de una llamada de conversión: `x = conv(...)` (también con
+ * `s.campo`, `v[i]`, `*p` o un operador compuesto como `|=`), `T x = conv(...)`,
+ * `return conv(...)` o `f(conv(...))` cuando `f` es una función propia
+ * definida una sola vez en el fichero. */
+function destinoDe(
+  llamada: Parser.SyntaxNode,
+  tipos: Map<string, TipoDeEstructura>,
+  funciones: Map<string, Parser.SyntaxNode[]>
+): Destino | null {
+  let n: Parser.SyntaxNode = llamada;
+  while (n.parent?.type === "parenthesized_expression" || n.parent?.type === "cast_expression") {
     n = n.parent;
   }
-  const p = n?.parent;
-  if (p?.type === "assignment_expression" && p.childForFieldName("operator")?.text === "=") {
+  const p = n.parent;
+  if (!p) return null;
+  if (p.type === "assignment_expression" && ASIGNACIONES.has(p.childForFieldName("operator")?.text ?? "")) {
     const izq = p.childForFieldName("left");
-    return izq?.type === "identifier" ? izq : null;
+    if (!izq || izq.id === n.id || !DESTINOS.includes(izq.type)) return null;
+    return { clase: "variable", texto: izq.text, tipo: tipoEscalar(izq, tipos) };
   }
-  if (p?.type === "init_declarator") {
+  if (p.type === "init_declarator") {
     const d = p.childForFieldName("declarator");
-    return d?.type === "identifier" ? d : null;
+    return d?.type === "identifier" ? { clase: "variable", texto: d.text, tipo: tipoEscalar(d, tipos) } : null;
+  }
+  if (p.type === "return_statement") {
+    // La función que contiene el return; dentro de una lambda no se sabe.
+    let f: Parser.SyntaxNode | null = p.parent;
+    while (f && f.type !== "function_definition" && f.type !== "lambda_expression") f = f.parent;
+    if (f?.type !== "function_definition") return null;
+    const nombre = f.childForFieldName("declarator")?.childForFieldName("declarator")?.text;
+    return nombre ? { clase: "retorno", funcion: nombre, tipo: escalar(tipoQueDevuelve(f)) } : null;
+  }
+  if (p.type === "argument_list" && p.parent?.type === "call_expression") {
+    const nombre = p.parent.childForFieldName("function");
+    const defs = nombre?.type === "identifier" ? funciones.get(nombre.text) : undefined;
+    if (!defs || defs.length !== 1) return null;
+    const indice = p.namedChildren.findIndex((a) => a.id === n.id);
+    const param = indice >= 0 ? parametroDeFuncion(defs[0], indice) : null;
+    return param
+      ? { clase: "parametro", funcion: nombre!.text, parametro: param.nombre, tipo: escalar(param.tipo) }
+      : null;
   }
   return null;
+}
+
+/** Definiciones de funciones propias por nombre. Con varias del mismo nombre
+ * (sobrecargas) no se sabe cuál se llama. */
+function funcionesPropias(root: Parser.SyntaxNode): Map<string, Parser.SyntaxNode[]> {
+  const defs = new Map<string, Parser.SyntaxNode[]>();
+  (function walk(n: Parser.SyntaxNode) {
+    if (n.type === "function_definition") {
+      const d = n.childForFieldName("declarator");
+      const nombre = d?.type === "function_declarator" ? d.childForFieldName("declarator") : null;
+      if (nombre?.type === "identifier") defs.set(nombre.text, [...(defs.get(nombre.text) ?? []), n]);
+    }
+    for (const h of n.namedChildren) walk(h);
+  })(root);
+  return defs;
 }
 
 export function findAnchuraDeConversionIssues(
@@ -153,16 +217,17 @@ export function findAnchuraDeConversionIssues(
   const findings: Finding[] = [];
   const avisar = (n: Parser.SyntaxNode, message: string) =>
     findings.push({ startIndex: n.startIndex, endIndex: n.endIndex, message });
+  const tipos: Map<string, TipoDeEstructura> = tiposDeEstructura(tree.rootNode);
+  const funciones = funcionesPropias(tree.rootNode);
 
   (function recorre(n: Parser.SyntaxNode) {
     if (n.type === "call_expression") {
       const fn = pelado(n.childForFieldName("function"));
       const arg = n.childForFieldName("arguments")?.namedChildren[0];
-      const esIdent = arg?.type === "identifier";
-      const tipoArg = esIdent ? tipoDeclarado(arg, arg.text) : null;
+      const tipoArg = arg ? tipoEscalar(arg, tipos) : null;
       const anchoArg = tipoArg ? ANCHURA_CONOCIDA[tipoArg] : undefined;
 
-      if (fn === "byteswap" && esIdent && tipoArg) {
+      if (fn === "byteswap" && arg && tipoArg) {
         if (anchoArg === 1) {
           // (C) No-op: un byte no tiene orden.
           avisar(
@@ -186,9 +251,9 @@ export function findAnchuraDeConversionIssues(
       }
 
       const anchoConv = ANCHURA_DE_LA_CONVERSION[fn];
-      if (anchoConv && esIdent && arg) {
-        const destino = destinoDe(n);
-        const tipoDest = destino ? tipoDeclarado(destino, destino.text) : null;
+      if (anchoConv && arg) {
+        const destino = destinoDe(n, tipos, funciones);
+        const tipoDest = destino?.tipo ?? null;
         const anchoDest = tipoDest ? ANCHURA_CONOCIDA[tipoDest] : undefined;
 
         if (anchoArg !== undefined && anchoArg > anchoConv) {
@@ -202,10 +267,17 @@ export function findAnchuraDeConversionIssues(
           );
         } else if (anchoDest !== undefined && anchoDest < anchoConv) {
           // (B) El resultado no cabe en el destino.
+          const d = destino!;
           avisar(
             n,
-            `${fn}() devuelve ${anchoConv} bytes y ${destino!.text} solo tiene ${anchoDest}, ` +
-              `así que el valor se trunca al guardarlo. ` +
+            `${fn}() devuelve ${anchoConv} bytes y ` +
+              (d.clase === "variable"
+                ? `${d.texto} solo tiene ${anchoDest}, así que el valor se trunca al guardarlo. `
+                : d.clase === "retorno"
+                  ? `${d.funcion}() devuelve un ${tipoDest}, que solo tiene ${anchoDest}, así que ` +
+                    `el valor se trunca al devolverlo. `
+                  : `el parámetro ${d.parametro} de ${d.funcion}() solo tiene ${anchoDest}, así ` +
+                    `que el valor se trunca al pasarlo. `) +
               (anchoDest === 1
                 ? "Un campo de un byte no necesita conversión de orden de bytes."
                 : `Para un campo de ${anchoDest} bytes usa la conversión de ${anchoDest} bytes.`)
@@ -220,11 +292,20 @@ export function findAnchuraDeConversionIssues(
           );
         } else if (tipoDest && ANCHURA_NO_DECLARADA.has(tipoDest)) {
           // (D3) El resultado convertido acaba en un entero sin anchura declarada.
+          const d = destino!;
           avisar(
             n,
-            `el resultado de ${fn}() se guarda en ${destino!.text}, de tipo ${tipoDest}, que no ` +
-              `tiene un tamaño conocido de antemano: cuántos de sus bytes son el campo y en qué ` +
-              `posición quedan depende de la máquina. ${CONSEJO}`
+            (d.clase === "variable"
+              ? `el resultado de ${fn}() se guarda en ${d.texto}, de tipo ${tipoDest}, que no ` +
+                `tiene un tamaño conocido de antemano: `
+              : d.clase === "retorno"
+                ? `${d.funcion}() devuelve el resultado de ${fn}() como ${tipoDest}, un tipo que ` +
+                  `no tiene un tamaño conocido de antemano: `
+                : `el resultado de ${fn}() se pasa a ${d.funcion}() en el parámetro ` +
+                  `${d.parametro}, de tipo ${tipoDest}, que no tiene un tamaño conocido de ` +
+                  `antemano: `) +
+              `cuántos de sus bytes son el campo y en qué posición quedan depende de la ` +
+              `máquina. ${CONSEJO}`
           );
         }
       }

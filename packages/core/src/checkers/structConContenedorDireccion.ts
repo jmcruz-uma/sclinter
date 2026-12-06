@@ -62,7 +62,7 @@ export function findStructConContenedorDireccionIssues(
           ? "Así ese puntero recibe una dirección que viene del otro extremo y que en este programa no " +
             "significa nada."
           : accion === "envía"
-            ? "Así se envía la dirección que guarda ese puntero, no lo que hay detrás, y esa dirección no " +
+            ? "Así se envía la dirección que guarda ese puntero, no a lo que apunta, y esa dirección no " +
               "significa nada en el otro extremo."
             : "Así se copia la dirección que guarda ese puntero, no a lo que apunta.";
 

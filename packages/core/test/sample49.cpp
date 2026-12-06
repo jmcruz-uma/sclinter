@@ -134,20 +134,20 @@ void declarada_con_struct(int fd) {
 void contenedores_de_estructuras(int fd) {
     std::vector<PduTypedef> lista(4);
     read_n(fd, lista.data(), 4 * sizeof(PduTypedef));
-    std::array<Pdu, 4> otra;
+    std::array<Pdu, 4> otra{};
     write(fd, otra.data(), sizeof(otra));
 }
 
 // AVISA: array de C pasado sin & y dirección de un elemento.
 void array_de_c(int fd, int i) {
-    Pdu lista[4];
+    Pdu lista[4]{};
     write(fd, lista, sizeof(lista));
     write(fd, &lista[i], sizeof(Pdu));
 }
 
 // AVISA: dentro de un cast.
 void dentro_de_un_cast(int fd) {
-    Pdu pdu;
+    Pdu pdu{};
     write(fd, (char*)&pdu, sizeof(pdu));
 }
 
@@ -158,7 +158,7 @@ void puntero_tal_cual(int fd, const PduConPuntero* p) {
 
 // CALLA: &p es la dirección del puntero, no la de una estructura.
 void direccion_del_puntero(int fd, Pdu* p) {
-    write(fd, &p, sizeof(p));
+    write(fd, &p, sizeof(Pdu*));
 }
 
 // AVISA: variable global.

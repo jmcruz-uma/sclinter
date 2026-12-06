@@ -35,6 +35,8 @@ export type MotivoDeRiesgo = "contenedor" | "puntero" | null;
 export interface TipoDeEstructura {
   nombres: Set<string>;
   motivo: MotivoDeRiesgo;
+  /** La lista de campos (`field_declaration_list`). */
+  cuerpo: Parser.SyntaxNode;
 }
 
 /** Contenedor manda sobre puntero cuando hay de los dos, porque su mensaje
@@ -76,7 +78,7 @@ export function tiposDeEstructura(root: Parser.SyntaxNode): Map<string, TipoDeEs
     if (esEstructura(n)) {
       const body = n.childForFieldName("body");
       if (body) {
-        const info: TipoDeEstructura = { nombres: new Set(), motivo: motivoDeLosCampos(body) };
+        const info: TipoDeEstructura = { nombres: new Set(), motivo: motivoDeLosCampos(body), cuerpo: body };
         const name = n.childForFieldName("name")?.text;
         if (name) info.nombres.add(name);
         if (n.parent?.type === "type_definition" && n.parent.childForFieldName("type")?.id === n.id) {
