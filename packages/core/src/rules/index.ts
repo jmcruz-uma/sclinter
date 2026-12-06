@@ -14,6 +14,11 @@ import { findByteswapSobreValorSinTipoIssues } from "../checkers/byteswapSobreVa
 import { findEnvioDeBufferSinRellenarIssues } from "../checkers/envioDeBufferSinRellenar";
 import { findAcceptSinListenIssues } from "../checkers/acceptSinListen";
 import { findAcceptSinCloseIssues } from "../checkers/acceptSinClose";
+import {
+  findValorDevueltoSinComprobarDescriptoresIssues,
+  findValorDevueltoSinComprobarForkIssues,
+  findValorDevueltoSinComprobarTuberiasIssues,
+} from "../checkers/valorDevueltoSinComprobar";
 import { findEntradaSalidaConSocketEscuchaIssues } from "../checkers/entradaSalidaConSocketEscucha";
 import { findForkAntesDeAcceptIssues } from "../checkers/forkAntesDeAccept";
 import { findZombiesSinReapIssues } from "../checkers/zombiesSinReap";
@@ -160,6 +165,24 @@ export const RULES: Rule[] = [
     titulo: "el descriptor que devuelve accept() no lo cierra ningún close(), solo lo cierra el hijo en un servidor con fork(), o solo se cierra después del bucle que acepta",
     resumen: "Socket de datos sin cerrar, o cerrado solo por el hijo o después del bucle",
     run: findAcceptSinCloseIssues,
+  },
+  {
+    id: "valor-devuelto-sin-comprobar-descriptores",
+    titulo: "el valor que devuelve una llamada de sockets, de E/S o de descriptores se descarta, se guarda sin leerse o se sobrescribe antes de leerse",
+    resumen: "Valor devuelto por una llamada de sockets o de E/S que no se comprueba",
+    run: findValorDevueltoSinComprobarDescriptoresIssues,
+  },
+  {
+    id: "valor-devuelto-sin-comprobar-fork",
+    titulo: "el valor que devuelve fork() se descarta, se guarda sin leerse, se sobrescribe antes de leerse o se compara sin guardarlo",
+    resumen: "Valor devuelto por fork() que no se comprueba o no se guarda",
+    run: findValorDevueltoSinComprobarForkIssues,
+  },
+  {
+    id: "valor-devuelto-sin-comprobar-tuberias",
+    titulo: "el valor que devuelve pipe() o mkfifo() se descarta, se guarda sin leerse o se sobrescribe antes de leerse",
+    resumen: "Valor devuelto por pipe() o mkfifo() que no se comprueba",
+    run: findValorDevueltoSinComprobarTuberiasIssues,
   },
   {
     id: "entrada-salida-con-socket-escucha",

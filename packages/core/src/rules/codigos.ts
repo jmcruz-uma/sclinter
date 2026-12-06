@@ -72,6 +72,7 @@ export const CODIGOS: Record<string, string> = {
   "read-n-en-teclado": "SC42",
   "accept-sin-listen": "SC43",
   "accept-sin-close": "SC44",
+  "valor-devuelto-sin-comprobar-descriptores": "SC45",
 
   // SC50–SC59 · Procesos y señales
   "hijo-sin-terminar": "SC50",
@@ -80,10 +81,12 @@ export const CODIGOS: Record<string, string> = {
   "errno-asignacion-en-vez-de-comparacion": "SC53",
   "signal-kill-args-invertidos": "SC54",
   "poll-sin-tratar-eintr": "SC55",
+  "valor-devuelto-sin-comprobar-fork": "SC56",
 
   // SC60–SC69 · Tuberías
   "pipe-extremos-invertidos": "SC60",
   "pipe-uso-antes-de-crear": "SC61",
+  "valor-devuelto-sin-comprobar-tuberias": "SC62",
 };
 
 /** Nombre de cada familia de códigos, por su decena (`SC0x`, `SC1x`...). Agrupa
