@@ -66,3 +66,50 @@ int main() {
     bug_espera_en_manejadora_de_otra_senal();
     return 0;
 }
+
+// El wait() está en el else de `if (pid > 0)`, que es la rama del hijo. Debe
+// avisar.
+void bug_espera_el_hijo_en_el_else() {
+    pid_t pid = fork();
+    if (pid > 0) {
+        sleep(1);
+    } else {
+        wait(nullptr);
+        exit(0);
+    }
+}
+
+// El wait() está en el case 0 de un switch, que también es la rama del hijo.
+// Debe avisar.
+void bug_espera_el_hijo_en_el_case_0() {
+    pid_t pid = fork();
+    switch (pid) {
+        case 0:
+            wait(nullptr);
+            exit(0);
+        default:
+            break;
+    }
+}
+
+// El wait() está en la rama del hijo aunque el resultado de fork() no se
+// guarde. Debe avisar.
+void bug_espera_el_hijo_sin_guardar_el_pid() {
+    if (fork() == 0) {
+        wait(nullptr);
+        exit(0);
+    }
+}
+
+// El pid se guarda en un elemento de un array, y el wait() está en la rama
+// del hijo. Debe avisar.
+void bug_espera_el_hijo_con_pid_en_array() {
+    pid_t pids[2];
+    for (int i = 0; i < 2; i++) {
+        pids[i] = fork();
+        if (pids[i] == 0) {
+            wait(nullptr);
+            exit(0);
+        }
+    }
+}

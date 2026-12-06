@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
+import { dentroDeLaRamaDelHijo, variablesDeFork } from "./ramasDeFork";
 
 // Regla: el fichero llama a fork() en algún punto pero no hay ningún
 // wait()/waitpid() que ejecute el padre, ni un signal(SIGCHLD/SIGCLD,
@@ -168,78 +169,12 @@ function hasSigchldHandlerThatReaps(root: Parser.SyntaxNode): boolean {
   return reaps;
 }
 
-/** Nombres asignados desde fork() dentro de la función. */
-function forkVarNames(functionNode: Parser.SyntaxNode): Set<string> {
-  const names = new Set<string>();
-  function isForkCall(n: Parser.SyntaxNode | null): boolean {
-    if (!n || n.type !== "call_expression") return false;
-    const func = n.childForFieldName("function");
-    return !!func && /(^|::)fork$/.test(func.text);
-  }
-  function walk(n: Parser.SyntaxNode) {
-    if (n.type === "init_declarator") {
-      const declarator = n.childForFieldName("declarator");
-      const value = n.childForFieldName("value");
-      if (declarator?.type === "identifier" && isForkCall(value)) names.add(declarator.text);
-    }
-    if (n.type === "assignment_expression") {
-      const left = n.childForFieldName("left");
-      const right = n.childForFieldName("right");
-      if (left?.type === "identifier" && isForkCall(right)) names.add(left.text);
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-  walk(functionNode);
-  return names;
-}
-
-function isChildCondition(ifStmt: Parser.SyntaxNode, name: string): boolean {
-  const clause = ifStmt.childForFieldName("condition");
-  const inner = clause?.namedChildren[0];
-  if (!inner) return false;
-  const text = inner.text.replace(/\s+/g, "");
-  return text === `${name}==0` || text === `0==${name}` || text === `!${name}`;
-}
-
-/** ¿Está `node` anidado dentro de una rama de hijo (if (pid==0) {...}) para alguno de `forkVars`? */
-function isInsideChildBranch(node: Parser.SyntaxNode, forkVars: Set<string>): boolean {
-  let n: Parser.SyntaxNode | null = node.parent;
-  while (n) {
-    if (n.type === "if_statement") {
-      const consequence = n.childForFieldName("consequence");
-      // ¿node cuelga de la rama "then" (no de un "else")? Los objetos Node
-      // de web-tree-sitter no tienen identidad de referencia estable entre
-      // distintas llamadas a .parent/childForFieldName (=== puede fallar
-      // para "el mismo" nodo sintáctico) — se compara por posición.
-      let isInConsequence = false;
-      if (consequence) {
-        let m: Parser.SyntaxNode | null = node;
-        while (m) {
-          if (m.startIndex === consequence.startIndex && m.endIndex === consequence.endIndex) {
-            isInConsequence = true;
-            break;
-          }
-          if (m.startIndex === n.startIndex && m.endIndex === n.endIndex) break; // llegamos al propio if sin encontrarlo
-          m = m.parent;
-        }
-      }
-      if (isInConsequence) {
-        for (const name of forkVars) {
-          if (isChildCondition(n, name)) return true;
-        }
-      }
-    }
-    n = n.parent;
-  }
-  return false;
-}
-
 /** ¿Hay en `fn` un wait()/waitpid() fuera de la rama del hijo, o un
  * signal(SIGCHLD, SIG_IGN)? */
 function esperaALosHijosEn(fn: Parser.SyntaxNode): boolean {
-  const forkVars = forkVarNames(fn);
+  const forkVars = variablesDeFork(fn);
   return (
-    findCalls(fn, ["wait", "waitpid"]).some((w) => !isInsideChildBranch(w, forkVars)) ||
+    findCalls(fn, ["wait", "waitpid"]).some((w) => !dentroDeLaRamaDelHijo(w, forkVars)) ||
     hasSigchldIgnore(fn)
   );
 }
@@ -298,7 +233,7 @@ function clasificadorDeUso(
         }
         const contenedora = enclosingFunction(llamada!);
         if (!contenedora) return true;
-        if (isInsideChildBranch(llamada!, forkVarNames(contenedora))) return false;
+        if (dentroDeLaRamaDelHijo(llamada!, variablesDeFork(contenedora))) return false;
         const nombreContenedora = functionDefName(contenedora);
         if (!nombreContenedora || !definiciones.has(nombreContenedora)) return true;
         return puedeEjecutarlaElPadre(nombreContenedora);

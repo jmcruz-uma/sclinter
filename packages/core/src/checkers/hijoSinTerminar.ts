@@ -1,9 +1,12 @@
 import Parser from "web-tree-sitter";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
+import { FORK_SIN_GUARDAR, contieneFork, ramasDelHijo } from "./ramasDeFork";
 
-// Regla: la rama del hijo (`if (pid == 0) { ... }`, `if (!pid)`, etc.,
-// donde `pid` viene de fork()) no termina con exit()/_exit()/return como
-// última sentencia. Si además ese `if` está anidado dentro de un bucle
+// Regla: la rama del hijo (`if (pid == 0) { ... }`, el else de
+// `if (pid > 0)`, el `case 0` de un switch... donde `pid` viene de fork(); las
+// formas que se reconocen están en checkers/ramasDeFork.ts) no termina con
+// exit()/_exit()/return como última sentencia. En un switch, si el case 0 no
+// acaba en break, lo primero que ejecuta el hijo al salir es el case siguiente. Si además ese `if` está anidado dentro de un bucle
 // que contiene la propia llamada a fork() y el hijo puede llegar a la
 // cabecera de ese bucle, es un error grave: puede llamar otra vez a fork()
 // (bomba de procesos, jerarquía completamente descontrolada). No llega si
@@ -64,44 +67,6 @@ function enclosingFunction(node: Parser.SyntaxNode): Parser.SyntaxNode | null {
     n = n.parent;
   }
   return null;
-}
-
-/** Nombres asignados desde fork() dentro de la función. */
-function forkVarNames(functionNode: Parser.SyntaxNode): Set<string> {
-  const names = new Set<string>();
-  function isForkCall(n: Parser.SyntaxNode | null): boolean {
-    if (!n || n.type !== "call_expression") return false;
-    const func = n.childForFieldName("function");
-    return !!func && /(^|::)fork$/.test(func.text);
-  }
-  function walk(n: Parser.SyntaxNode) {
-    if (n.type === "init_declarator") {
-      const declarator = n.childForFieldName("declarator");
-      const value = n.childForFieldName("value");
-      if (declarator?.type === "identifier" && isForkCall(value)) names.add(declarator.text);
-    }
-    if (n.type === "assignment_expression") {
-      const left = n.childForFieldName("left");
-      const right = n.childForFieldName("right");
-      if (left?.type === "identifier" && isForkCall(right)) names.add(left.text);
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-  walk(functionNode);
-  return names;
-}
-
-/** ¿La condición de este if_statement identifica la rama del hijo para `name`? */
-function isChildCondition(ifStmt: Parser.SyntaxNode, name: string): boolean {
-  const clause = ifStmt.childForFieldName("condition");
-  const inner = clause?.namedChildren[0];
-  if (!inner) return false;
-  const text = inner.text.replace(/\s+/g, "");
-  return (
-    text === `${name}==0` ||
-    text === `0==${name}` ||
-    text === `!${name}`
-  );
 }
 
 /** namedChildren sin los nodos `comment` (tree-sitter los incluye). */
@@ -177,6 +142,24 @@ function isInfiniteLoop(stmt: Parser.SyntaxNode): boolean {
   return false;
 }
 
+/** Sentencias de un case_statement, sin su etiqueta. */
+function sentenciasDelCase(caso: Parser.SyntaxNode): Parser.SyntaxNode[] {
+  const valor = caso.childForFieldName("value");
+  return realChildren(caso).filter((h) => !valor || h.startIndex !== valor.startIndex);
+}
+
+/** Si `rama` es un `case` cuya última sentencia no es un break, la primera
+ * sentencia del case siguiente, por la que sigue la ejecución. */
+function caseSiguienteSinBreak(rama: Parser.SyntaxNode): Parser.SyntaxNode | null {
+  if (rama.type !== "case_statement") return null;
+  const sentencias = sentenciasDelCase(rama);
+  const ultima = sentencias[sentencias.length - 1];
+  if (ultima?.type === "break_statement") return null;
+  let siguiente = rama.nextNamedSibling;
+  while (siguiente && siguiente.type !== "case_statement") siguiente = siguiente.nextNamedSibling;
+  return siguiente ? sentenciasDelCase(siguiente)[0] ?? null : null;
+}
+
 /** ¿Este nodo termina por TODOS los caminos (el hijo no cae por el final)? */
 function alwaysExits(node: Parser.SyntaxNode, ctx: Contexto): boolean {
   switch (node.type) {
@@ -184,6 +167,8 @@ function alwaysExits(node: Parser.SyntaxNode, ctx: Contexto): boolean {
       // Si alguna sentencia termina incondicionalmente, lo que sigue es
       // código muerto y el bloque entero termina.
       return realChildren(node).some((c) => alwaysExits(c, ctx));
+    case "case_statement":
+      return sentenciasDelCase(node).some((c) => alwaysExits(c, ctx));
     case "return_statement":
       return ctx.aceptaReturn;
     case "expression_statement":
@@ -301,7 +286,12 @@ function caminoHastaLaCabecera(
   lazo: Parser.SyntaxNode,
   ctx: Contexto
 ): "vuelve" | "corta" | "sale" {
-  const sentenciasDeLaRama = rama.type === "compound_statement" ? realChildren(rama) : [rama];
+  const sentenciasDeLaRama =
+    rama.type === "compound_statement"
+      ? realChildren(rama)
+      : rama.type === "case_statement"
+        ? sentenciasDelCase(rama)
+        : [rama];
   const breakEnLaRama = sentenciasDeLaRama.find((h) => h.type === "break_statement");
   if (breakEnLaRama && mismoNodo(destinoDeBreak(breakEnLaRama), lazo)) return "sale";
   let cur = ifStmt;
@@ -329,20 +319,6 @@ function findAncestorLoops(node: Parser.SyntaxNode): Parser.SyntaxNode[] {
     n = n.parent;
   }
   return loops;
-}
-
-function containsForkCall(root: Parser.SyntaxNode): boolean {
-  let found = false;
-  function walk(n: Parser.SyntaxNode) {
-    if (found) return;
-    if (n.type === "call_expression") {
-      const func = n.childForFieldName("function");
-      if (func && /(^|::)fork$/.test(func.text)) found = true;
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-  walk(root);
-  return found;
 }
 
 export function findHijoSinTerminarIssues(
@@ -379,64 +355,62 @@ export function findHijoSinTerminarIssues(
 
   function walkFunctions(n: Parser.SyntaxNode) {
     if (n.type === "function_definition") {
-      const forkVars = forkVarNames(n);
-      if (forkVars.size > 0) {
-        function walkIfs(m: Parser.SyntaxNode) {
-          if (m.type === "if_statement") {
-            for (const name of forkVars) {
-              if (!isChildCondition(m, name)) continue;
-              const consequence = m.childForFieldName("consequence");
-              if (!consequence) continue;
-              if (alwaysExits(consequence, ctxRamaDelHijo)) continue;
+      for (const rama of ramasDelHijo(n)) {
+        // Si el resultado de fork() no se guarda, la condición compara la
+        // propia llamada.
+        const donde = rama.variable === FORK_SIN_GUARDAR ? "fork() devuelve 0" : `${rama.variable} es 0`;
+        const consequence = rama.cuerpo;
+        const m = rama.sentencia;
+        if (alwaysExits(consequence, ctxRamaDelHijo)) continue;
 
-              // Bucles con fork() que contienen la rama, del más interno al más
-              // externo. Si el hijo sale de uno con un `break`, se sigue desde
-              // ese bucle hacia el siguiente.
-              let dangerousLoop = false;
-              let desde: Parser.SyntaxNode = m;
-              let rama: Parser.SyntaxNode = consequence;
-              for (const lazo of findAncestorLoops(m).filter(containsForkCall)) {
-                const camino = caminoHastaLaCabecera(desde, rama, lazo, ctxRamaDelHijo);
-                if (camino === "vuelve") {
-                  dangerousLoop = true;
-                  break;
-                }
-                if (camino === "corta") break;
-                desde = lazo;
-                rama = lazo;
-              }
-              const sigue = dangerousLoop ? "desconocido" : loQueSigue(desde, n, terminaElProceso);
-              // El hijo cae al return de main (o al final de main) sin ejecutar
-              // nada más: el proceso termina igual.
-              if (sigue === "termina") continue;
-              let message: string;
-              if (dangerousLoop) {
-                message =
-                  `El hijo (rama donde ${name} es 0) no termina explícitamente y este ` +
-                  `bloque está dentro de un bucle que hace fork(), por lo que el hijo ` +
-                  `puede volver también a hacer fork. Añade exit() al final de la rama del ` +
-                  `hijo (o return, si estás en main()).`;
-              } else if (typeof sigue !== "string") {
-                message =
-                  `El proceso hijo puede salir de su rama sin pasar por exit() ni por return, ` +
-                  `y entonces ejecutará también el código que viene a partir de la línea ` +
-                  `${sigue.startPosition.row + 1}. Añade exit() al final de la rama del hijo ` +
-                  `(o return, si estás en main()).`;
-              } else {
-                message =
-                  `El hijo (rama donde ${name} es 0) no termina explícitamente con exit() ` +
-                  `(o con return, si estás en main()). Revisa si eso es intencionado.`;
-              }
-              findings.push({
-                startIndex: m.startIndex,
-                endIndex: m.childForFieldName("condition")!.endIndex,
-                message,
-              });
-            }
+        // Bucles con fork() que contienen la rama, del más interno al más
+        // externo. Si el hijo sale de uno con un `break`, se sigue desde
+        // ese bucle hacia el siguiente.
+        let dangerousLoop = false;
+        let desde: Parser.SyntaxNode = m;
+        let ramaActual: Parser.SyntaxNode = consequence;
+        for (const lazo of findAncestorLoops(m).filter(contieneFork)) {
+          const camino = caminoHastaLaCabecera(desde, ramaActual, lazo, ctxRamaDelHijo);
+          if (camino === "vuelve") {
+            dangerousLoop = true;
+            break;
           }
-          for (const child of m.namedChildren) walkIfs(child);
+          if (camino === "corta") break;
+          desde = lazo;
+          ramaActual = lazo;
         }
-        walkIfs(n);
+        // En un switch, un case 0 que no acaba en break sigue por el case
+        // siguiente: eso es lo primero que ejecuta el hijo al salir.
+        const siguienteCase = dangerousLoop ? null : caseSiguienteSinBreak(consequence);
+        const sigue = dangerousLoop
+          ? "desconocido"
+          : siguienteCase
+            ? terminaElProceso(siguienteCase)
+              ? "termina"
+              : siguienteCase
+            : loQueSigue(desde, n, terminaElProceso);
+        // El hijo cae al return de main (o al final de main) sin ejecutar
+        // nada más: el proceso termina igual.
+        if (sigue === "termina") continue;
+        let message: string;
+        if (dangerousLoop) {
+          message =
+            `El hijo (rama donde ${donde}) no termina explícitamente y este ` +
+            `bloque está dentro de un bucle que hace fork(), por lo que el hijo ` +
+            `puede volver también a hacer fork. Añade exit() al final de la rama del ` +
+            `hijo (o return, si estás en main()).`;
+        } else if (typeof sigue !== "string") {
+          message =
+            `El proceso hijo puede salir de su rama sin pasar por exit() ni por return, ` +
+            `y entonces ejecutará también el código que viene a partir de la línea ` +
+            `${sigue.startPosition.row + 1}. Añade exit() al final de la rama del hijo ` +
+            `(o return, si estás en main()).`;
+        } else {
+          message =
+            `El hijo (rama donde ${donde}) no termina explícitamente con exit() ` +
+            `(o con return, si estás en main()). Revisa si eso es intencionado.`;
+        }
+        findings.push({ startIndex: rama.inicio, endIndex: rama.fin, message });
       }
     }
     for (const child of n.namedChildren) walkFunctions(child);
