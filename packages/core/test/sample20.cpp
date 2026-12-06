@@ -1,8 +1,11 @@
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <unistd.h>
+#include <vector>
 
 ssize_t write_n(int fd, const void* data, size_t n);
+ssize_t read_n(int fd, void* data, size_t n);
 
 struct PDU {
     uint8_t tipo;
@@ -36,4 +39,149 @@ static_assert(1 == sizeof(PDU_verificado_orden_inverso));
 void bien_orden_inverso(int sd) {
     PDU_verificado_orden_inverso pdu{};
     write_n(sd, &pdu, sizeof(pdu));
+}
+
+// --- typedef y declaraciones con varias variables ---
+
+// DEBE avisar: estructura anónima con typedef, sin static_assert.
+typedef struct {
+    uint8_t tipo;
+    uint32_t info;
+} PduTypedef;
+
+void bug_typedef_anonimo(int sd) {
+    PduTypedef pdu{};
+    write_n(sd, &pdu, sizeof(pdu));
+}
+
+// NO debe avisar: estructura anónima con typedef y su static_assert.
+typedef struct {
+    uint8_t tipo;
+    uint8_t slot;
+} PduTypedefVerificado;
+static_assert(sizeof(PduTypedefVerificado) == 2);
+
+void bien_typedef_anonimo(int sd) {
+    PduTypedefVerificado pdu{};
+    write_n(sd, &pdu, sizeof(pdu));
+}
+
+// NO debe avisar: el static_assert usa el nombre de la estructura y la
+// variable se declara con el del typedef. Es el mismo tipo.
+typedef struct pdu_c {
+    uint8_t tipo;
+    uint8_t slot;
+} PduC;
+static_assert(sizeof(struct pdu_c) == 2);
+
+void bien_assert_con_el_otro_nombre(int sd) {
+    PduC pdu{};
+    write_n(sd, &pdu, sizeof(pdu));
+}
+
+// NO debe avisar: typedef aparte, sin cuerpo, y static_assert sobre ese
+// nombre; la variable se declara con el nombre de la estructura.
+struct pdu_d {
+    uint8_t tipo;
+    uint8_t slot;
+};
+typedef struct pdu_d PduD;
+static_assert(sizeof(PduD) == 2);
+
+void bien_typedef_aparte(int sd) {
+    struct pdu_d pdu{};
+    write_n(sd, &pdu, sizeof(pdu));
+}
+
+// DEBE avisar en la segunda variable de la declaración.
+void bug_segundo_declarador(int sd) {
+    PDU primera{}, segunda{};
+    (void)primera;
+    write_n(sd, &segunda, sizeof(segunda));
+}
+
+// NO debe avisar: p es un puntero a PDU, no una estructura.
+void puntero_en_la_misma_declaracion(int sd) {
+    PDU dato{}, *p = &dato;
+    write_n(sd, &p, sizeof(p));
+}
+
+// --- arrays de estructuras y variables globales ---
+
+// DEBE avisar: std::array de estructuras sin static_assert, con .data().
+void bug_std_array_de_estructuras(int sd) {
+    std::array<PDU, 16> lista{};
+    write_n(sd, lista.data(), sizeof(lista));
+}
+
+// DEBE avisar: array de C de estructuras, pasado sin &.
+void bug_array_c_de_estructuras(int sd) {
+    PDU lista[16]{};
+    write_n(sd, lista, sizeof(lista));
+}
+
+// NO debe avisar: std::array de estructuras con static_assert.
+void bien_std_array_verificado(int sd) {
+    std::array<PduTypedefVerificado, 16> lista{};
+    write_n(sd, lista.data(), sizeof(lista));
+}
+
+// DEBE avisar: variable global de un tipo sin static_assert.
+PDU pdu_global;
+
+void bug_variable_global(int sd) {
+    write_n(sd, &pdu_global, sizeof(pdu_global));
+}
+
+// NO debe avisar: la función declara un puntero con el mismo nombre que la
+// variable global, y &pdu_global es entonces la dirección de ese puntero.
+void puntero_local_con_el_nombre_de_la_global(int sd) {
+    PDU* pdu_global = nullptr;
+    write_n(sd, &pdu_global, sizeof(pdu_global));
+}
+
+// --- std::vector, casts y elementos de un array ---
+
+// DEBE avisar: std::vector de estructuras sin static_assert, con .data().
+void bug_vector_de_estructuras(int sd) {
+    std::vector<PDU> lista(16);
+    write_n(sd, lista.data(), lista.size() * sizeof(PDU));
+}
+
+// DEBE avisar en las dos llamadas: &variable dentro de un cast.
+void bug_dentro_de_un_cast(int sd) {
+    PDU pdu{};
+    write_n(sd, (char*)&pdu, sizeof(pdu));
+    read_n(sd, reinterpret_cast<char*>(&pdu), sizeof(pdu));
+}
+
+// DEBE avisar: dirección de un elemento de un array de estructuras.
+void bug_elemento_de_array(int sd, int i) {
+    PDU lista[16]{};
+    write_n(sd, &lista[i], sizeof(PDU));
+}
+
+// NO debe avisar: elemento de un array de estructuras verificadas.
+void bien_elemento_verificado(int sd, int i) {
+    PduTypedefVerificado lista[16]{};
+    write_n(sd, &lista[i], sizeof(PduTypedefVerificado));
+}
+
+// --- puntero a estructura pasado tal cual ---
+
+// DEBE avisar: parámetro puntero a una estructura sin static_assert.
+void bug_envia_por_puntero(int sd, const PDU* p) {
+    write_n(sd, p, sizeof(*p));
+}
+
+// DEBE avisar: puntero local a una estructura sin static_assert.
+void bug_recibe_por_puntero(int sd) {
+    PDU dato{};
+    PDU* p = &dato;
+    read_n(sd, p, sizeof(PDU));
+}
+
+// NO debe avisar: puntero a una estructura verificada.
+void bien_puntero_verificado(int sd, const PduTypedefVerificado* p) {
+    write_n(sd, p, sizeof(*p));
 }
