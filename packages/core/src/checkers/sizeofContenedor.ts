@@ -1,5 +1,5 @@
 import Parser from "web-tree-sitter";
-import { funcionContenedora } from "./scopeResolution";
+import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 
 // Regla: sizeof(variable) donde `variable` es std::string, std::vector o
 // std::string_view da el tamaño del OBJETO (punteros/tamaño/capacidad
@@ -13,28 +13,6 @@ export interface Finding {
   startIndex: number;
   endIndex: number;
   message: string;
-}
-
-/** Tipo declarado de `name` dentro de la función (texto normalizado), o null. */
-function declaredTypeOf(functionNode: Parser.SyntaxNode, name: string): string | null {
-  let result: string | null = null;
-  function walk(n: Parser.SyntaxNode) {
-    if (result) return;
-    if (n.type === "declaration" || n.type === "parameter_declaration") {
-      const typeNode = n.childForFieldName("type");
-      const declNode = n.childForFieldName("declarator");
-      if (typeNode && declNode) {
-        let cur: Parser.SyntaxNode | null = declNode;
-        while (cur && cur.type !== "identifier") {
-          cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
-        }
-        if (cur?.text === name) result = typeNode.text.replace(/\s+/g, "");
-      }
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-  walk(functionNode);
-  return result;
 }
 
 function isHeapBackedContainerType(typeText: string): boolean {
@@ -58,8 +36,11 @@ export function findSizeofContenedorIssues(
       let value = n.childForFieldName("value");
       if (value?.type === "parenthesized_expression") value = value.namedChildren[0] ?? value;
       if (value?.type === "identifier") {
-        const fn = funcionContenedora(n);
-        const type = fn ? declaredTypeOf(fn, value.text) : null;
+        // La declaración vigente en ese punto, no la primera de la función
+        // con ese nombre: una variable de un bloque interior puede sombrear
+        // a un contenedor de fuera con el mismo nombre.
+        const decl = declaracionVigente(value, value.text);
+        const type = decl ? textoDelTipo(decl) : null;
         if (type && isHeapBackedContainerType(type)) {
           findings.push({
             startIndex: n.startIndex,
