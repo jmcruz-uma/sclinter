@@ -3,9 +3,8 @@ import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
 import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "./tipoDeExpresion";
 
 // Regla: la conversión de orden de bytes no encaja con la anchura del dato.
-// Seis formas, todas silenciosas hoy y todas medidas sobre el conjunto de pruebas
-// (611 ficheros). Las tres primeras destruyen datos, las tres últimas son
-// fallos de concepto que hoy funcionan.
+// Siete formas, todas silenciosas para el compilador. Las cuatro primeras
+// destruyen datos, las tres últimas son fallos de concepto que hoy funcionan.
 //
 //   (A) red = htons(red);            // red es uint32_t: htons convierte 2 de
 //                                    // sus 4 bytes y los otros dos SE PIERDEN.
@@ -17,6 +16,8 @@ import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "
 //   (D1) sin_port = std::byteswap(puerto);  // puerto es int: la PLANTILLA
 //                                    // deduce int, intercambia 4 bytes y al
 //                                    // guardarlo en un campo de 2 queda 0.
+//   (B') c = std::byteswap(v32);     // c es uint16_t: byteswap devuelve los 4
+//                                    // bytes de v32 y al guardarlo SE TRUNCA.
 //   (C) tipo = std::byteswap(tipo);  // tipo es de 1 byte: NO HACE NADA.
 //   (D2) sin_port = htons(puerto);   // puerto es int: FUNCIONA, pero por el
 //                                    // prototipo, no por diseño.
@@ -76,6 +77,13 @@ import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "
 // El destino se mira aunque el argumento no se pueda resolver
 // (`int n = htons(strlen(s))`): lo que se avisa entonces depende solo del
 // destino.
+//
+// Con std::byteswap el destino solo se mira para (B'). Que el destino sea MÁS
+// ANCHO que el argumento, o un int, solo rompe el dato si la conversión iba de
+// la máquina a la red y ese destino se envía después; de la red a la máquina
+// es correcto (`uint32_t total = std::byteswap(longitud_recibida)`). Y
+// std::byteswap, a diferencia de htons/ntohs, no dice en qué sentido va, así
+// que la conversión sola no da evidencia para avisar.
 //
 // CONTROL: las soluciones oficiales del profesor siguen a CERO. No es
 // casualidad — declaran siempre la anchura (`uint16_t puerto = std::stoi(...)`,
@@ -195,6 +203,21 @@ function destinoDe(
   return null;
 }
 
+/** Primera parte del aviso de truncación: la conversión devuelve `ancho`
+ * bytes y el destino tiene menos. */
+function truncacion(conversion: string, ancho: number, d: Destino, tipoDest: string, anchoDest: number): string {
+  return (
+    `${conversion} devuelve ${ancho} bytes y ` +
+    (d.clase === "variable"
+      ? `${d.texto} solo tiene ${anchoDest}, así que el valor se trunca al guardarlo. `
+      : d.clase === "retorno"
+        ? `${d.funcion}() devuelve un ${tipoDest}, que solo tiene ${anchoDest}, así que ` +
+          `el valor se trunca al devolverlo. `
+        : `el parámetro ${d.parametro} de ${d.funcion}() solo tiene ${anchoDest}, así ` +
+          `que el valor se trunca al pasarlo. `)
+  );
+}
+
 /** Definiciones de funciones propias por nombre. Con varias del mismo nombre
  * (sobrecargas) no se sabe cuál se llama. */
 function funcionesPropias(root: Parser.SyntaxNode): Map<string, Parser.SyntaxNode[]> {
@@ -245,6 +268,22 @@ export function findAnchuraDeConversionIssues(
             `intentas guardar menos bytes, se truncan los que hay y te quedas con bytes ` +
             `erróneos. ${CONSEJO}`
           );
+        } else if (anchoArg !== undefined) {
+          // (B) con std::byteswap: devuelve tantos bytes como tiene su
+          // argumento, y el destino tiene menos.
+          const destino = destinoDe(n, tipos, funciones);
+          const tipoDest = destino?.tipo ?? null;
+          const anchoDest = tipoDest ? ANCHURA_CONOCIDA[tipoDest] : undefined;
+          if (anchoDest !== undefined && anchoDest < anchoArg) {
+            avisar(
+              n,
+              truncacion("std::byteswap()", anchoArg, destino!, tipoDest!, anchoDest) +
+                (anchoDest === 1
+                  ? "Un campo de un byte no necesita conversión de orden de bytes."
+                  : `Para un campo de ${anchoDest} bytes, lo que se le pasa a std::byteswap ` +
+                    `tiene que ser de ${anchoDest} bytes.`)
+            );
+          }
         }
         for (const h of n.namedChildren) recorre(h);
         return;
@@ -267,17 +306,9 @@ export function findAnchuraDeConversionIssues(
           );
         } else if (anchoDest !== undefined && anchoDest < anchoConv) {
           // (B) El resultado no cabe en el destino.
-          const d = destino!;
           avisar(
             n,
-            `${fn}() devuelve ${anchoConv} bytes y ` +
-              (d.clase === "variable"
-                ? `${d.texto} solo tiene ${anchoDest}, así que el valor se trunca al guardarlo. `
-                : d.clase === "retorno"
-                  ? `${d.funcion}() devuelve un ${tipoDest}, que solo tiene ${anchoDest}, así que ` +
-                    `el valor se trunca al devolverlo. `
-                  : `el parámetro ${d.parametro} de ${d.funcion}() solo tiene ${anchoDest}, así ` +
-                    `que el valor se trunca al pasarlo. `) +
+            truncacion(`${fn}()`, anchoConv, destino!, tipoDest!, anchoDest) +
               (anchoDest === 1
                 ? "Un campo de un byte no necesita conversión de orden de bytes."
                 : `Para un campo de ${anchoDest} bytes usa la conversión de ${anchoDest} bytes.`)

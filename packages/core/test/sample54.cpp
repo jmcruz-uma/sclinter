@@ -159,3 +159,33 @@ uint8_t bien_return_de_lambda(uint16_t numero) {
     auto convierte = [](uint16_t n) { return htons(n); };
     return static_cast<uint8_t>(convierte(numero) & 0xFF);
 }
+
+// ---------------------------------------------------------------------------
+// std::byteswap devuelve tantos bytes como tiene su argumento.
+// ---------------------------------------------------------------------------
+
+// AVISA (B'): byteswap devuelve los 4 bytes de v32 y c solo tiene 2. Con
+// v32 = 80, c se queda a 0.
+uint16_t bug_byteswap_destino_mas_estrecho(uint32_t v32) {
+    uint16_t c = std::byteswap(v32);
+    return c;
+}
+
+// AVISA (B'): lo mismo, con el destino como valor devuelto.
+uint8_t bug_byteswap_devuelve_un_byte(uint16_t numero) {
+    return std::byteswap(numero);
+}
+
+// CALLA: el destino es más ancho. De la red a la máquina es correcto, y
+// byteswap no dice en qué sentido va la conversión.
+uint32_t bien_byteswap_destino_mas_ancho(uint16_t longitud_recibida) {
+    uint32_t total = std::byteswap(longitud_recibida);
+    return total;
+}
+
+// CALLA: el resultado se suma a un desplazamiento en un int. Es un campo
+// recibido que pasa al orden de la máquina, y eso es correcto.
+int bien_byteswap_a_int(int desfase, uint16_t longitud_recibida) {
+    desfase += std::byteswap(longitud_recibida);
+    return desfase;
+}
