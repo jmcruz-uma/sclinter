@@ -3,8 +3,10 @@ import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
 import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "./tipoDeExpresion";
 
 // Regla: la conversión de orden de bytes no encaja con la anchura del dato.
-// Siete formas, todas silenciosas para el compilador. Las cuatro primeras
-// destruyen datos, las tres últimas son fallos de concepto que hoy funcionan.
+// Ocho formas, todas silenciosas para el compilador. Las cuatro primeras
+// destruyen datos, la quinta deja los bytes convertidos en una posición que
+// depende de la máquina, y las tres últimas son fallos de concepto que hoy
+// funcionan.
 //
 //   (A) red = htons(red);            // red es uint32_t: htons convierte 2 de
 //                                    // sus 4 bytes y los otros dos SE PIERDEN.
@@ -18,6 +20,9 @@ import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "
 //                                    // guardarlo en un campo de 2 queda 0.
 //   (B') c = std::byteswap(v32);     // c es uint16_t: byteswap devuelve los 4
 //                                    // bytes de v32 y al guardarlo SE TRUNCA.
+//   (E) uint32_t x = htons(v);       // x es de 4 bytes: htons devuelve 2 ya en
+//                                    // el orden de la red, y su posición
+//                                    // dentro de x depende de la máquina.
 //   (C) tipo = std::byteswap(tipo);  // tipo es de 1 byte: NO HACE NADA.
 //   (D2) sin_port = htons(puerto);   // puerto es int: FUNCIONA, pero por el
 //                                    // prototipo, no por diseño.
@@ -59,6 +64,13 @@ import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "
 // aunque suene la flauta. Su mensaje NO puede hablar de pérdida de datos,
 // porque no la hay: dice que `int` no tiene un tamaño conocido de antemano y
 // que los campos de un protocolo se declaran con enteros de longitud fija.
+//
+// (E) es (D3) con un destino de anchura fija, pero más ancho que la
+// conversión. En little-endian, `uint32_t x = htons(80)` deja en memoria
+// 00 50 00 00: si se envían los 4 bytes, el otro extremo lee 5242880, y si se
+// envían 2, llega 80 solo porque los dos bytes buenos han caído al principio.
+// Como (D3), solo con htons/htonl: tras ntohs/ntohl el valor ya está en el
+// orden de la máquina y ensancharlo es correcto.
 //
 // SOLO SON DE ANCHURA CONOCIDA los `uintN_t`/`intN_t` y `char` (que mide 1 por
 // definición). `int`, `short`, `long` y sus variantes sin signo no lo son —
@@ -315,6 +327,28 @@ export function findAnchuraDeConversionIssues(
               (anchoDest === 1
                 ? "Un campo de un byte no necesita conversión de orden de bytes."
                 : `Para un campo de ${anchoDest} bytes usa la conversión de ${anchoDest} bytes.`)
+          );
+        } else if (fn.startsWith("hton") && anchoDest !== undefined && anchoDest > anchoConv) {
+          // (E) El resultado, ya en el orden de la red, va a un destino de
+          // anchura fija más ancho que la conversión.
+          const d = destino!;
+          const tipoCampo = anchoConv === 2 ? "uint16_t" : "uint32_t";
+          avisar(
+            n,
+            `${fn}() devuelve ${anchoConv} bytes ya en el orden de la red, pero ` +
+              (d.clase === "variable"
+                ? `${d.texto} tiene ${anchoDest}, así que la posición de esos ${anchoConv} bytes ` +
+                  `dentro de ${d.texto}`
+                : d.clase === "retorno"
+                  ? `${d.funcion}() devuelve un ${tipoDest}, que tiene ${anchoDest}, así que la ` +
+                    `posición de esos ${anchoConv} bytes dentro del valor devuelto`
+                  : `el parámetro ${d.parametro} de ${d.funcion}() tiene ${anchoDest}, así que la ` +
+                    `posición de esos ${anchoConv} bytes dentro de ${d.parametro}`) +
+              ` depende de la máquina, y si se envían sus ${anchoDest} bytes el otro extremo lee ` +
+              `otro número. Si el campo es de ${anchoConv} bytes, usa un ${tipoCampo}. ` +
+              (anchoDest === 4
+                ? `Si es de 4, la conversión que toca es htonl().`
+                : `Si es de ${anchoDest}, hace falta una conversión de ${anchoDest} bytes.`)
           );
         } else if (tipoArg && ANCHURA_NO_DECLARADA.has(tipoArg)) {
           // (D2) Funciona por el prototipo, no por diseño.

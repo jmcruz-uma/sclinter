@@ -75,10 +75,10 @@ uint16_t bien_htons_sobre_uint16(uint16_t numero) {
     return numero;
 }
 
-// Ensanchar no pierde nada: el destino es más ancho que la conversión, pero el
-// argumento cabe de sobra. No hay nada que avisar aquí.
+// Tras ntohs ensanchar es correcto: el valor ya está en el orden de la máquina
+// y cabe de sobra en el destino. No hay nada que avisar aquí.
 uint32_t bien_destino_mas_ancho(uint16_t numero) {
-    uint32_t convertido = htons(numero);
+    uint32_t convertido = ntohs(numero);
     return convertido;
 }
 
@@ -200,4 +200,43 @@ uint32_t bien_byteswap_destino_mas_ancho(uint16_t longitud_recibida) {
 int bien_byteswap_a_int(int desfase, uint16_t longitud_recibida) {
     desfase += std::byteswap(longitud_recibida);
     return desfase;
+}
+
+// ---------------------------------------------------------------------------
+// (E) El resultado de htons o htonl va a un destino de anchura fija más ancho
+// que la conversión.
+// ---------------------------------------------------------------------------
+
+// AVISA (E): htons devuelve 2 bytes en el orden de la red y convertido tiene
+// 4. Con numero = 80, si se envían los 4 bytes el otro extremo lee 5242880.
+uint32_t bug_htons_a_destino_mas_ancho(uint16_t numero) {
+    uint32_t convertido = htons(numero);
+    return convertido;
+}
+
+// AVISA (E): htonl devuelve 4 bytes y la función devuelve 8.
+uint64_t bug_htonl_devuelve_ocho_bytes(uint32_t numero) {
+    return htonl(numero);
+}
+
+void guarda_cuatro_bytes(uint32_t &destino, uint32_t valor) {
+    destino = valor;
+}
+
+// AVISA (E): el parámetro de la función propia es de 4 bytes.
+void bug_parametro_mas_ancho(uint32_t &d, uint16_t numero) {
+    guarda_cuatro_bytes(d, htons(numero));
+}
+
+// AVISA (E), y no (D2): el argumento es int, pero lo que rompe el dato es el
+// destino.
+void bug_htons_sobre_int_a_destino_mas_ancho(uint32_t &d, int puerto) {
+    d = htons(puerto);
+}
+
+// CALLA: ntohl deja el valor en el orden de la máquina, y ensancharlo a 8
+// bytes es correcto.
+uint64_t bien_ntohl_a_ocho_bytes(uint32_t numero) {
+    uint64_t valor = ntohl(numero);
+    return valor;
 }
