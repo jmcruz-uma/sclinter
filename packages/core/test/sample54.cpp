@@ -104,9 +104,21 @@ uint8_t bug_devuelve_un_byte(uint16_t numero) {
     return htons(numero);
 }
 
-// AVISA (D3): la función devuelve un int.
-int bug_devuelve_int(uint16_t numero) {
+// CALLA: ntohs deja el valor en el orden de la máquina, así que devolverlo
+// como int es correcto.
+int bien_devuelve_int_tras_ntohs(uint16_t numero) {
     return ntohs(numero);
+}
+
+// AVISA (D3): la función devuelve como int un valor en orden de red.
+int bug_devuelve_int(uint16_t numero) {
+    return htons(numero);
+}
+
+// CALLA: lo recibido pasa al orden de la máquina y se guarda en un size_t.
+size_t bien_ntohs_a_size_t(uint16_t longitud_recibida) {
+    size_t longitud = ntohs(longitud_recibida);
+    return longitud;
 }
 
 void guarda_byte(uint8_t &destino, uint8_t valor) {

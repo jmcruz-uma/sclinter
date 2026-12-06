@@ -22,7 +22,10 @@ import { parametroDeFuncion, tipoEscalar, TipoResuelto, tipoQueDevuelve } from "
 //   (D2) sin_port = htons(puerto);   // puerto es int: FUNCIONA, pero por el
 //                                    // prototipo, no por diseño.
 //   (D3) int l = htons(nt);          // el resultado en un int: funciona en
-//                                    // little-endian por casualidad.
+//                                    // little-endian por casualidad. Solo con
+//                                    // htons/htonl: tras ntohs/ntohl el valor
+//                                    // ya está en el orden de la máquina, y
+//                                    // guardarlo en un int es correcto.
 //
 // ---------------------------------------------------------------------------
 // EL CRITERIO, Y LAS TRES VECES QUE LAS PRUEBAS LO CORRIGIERON
@@ -321,8 +324,10 @@ export function findAnchuraDeConversionIssues(
               `así que no se ve si la conversión que corresponde es ${fn}() u otra de distinto ` +
               `tamaño. ${CONSEJO}`
           );
-        } else if (tipoDest && ANCHURA_NO_DECLARADA.has(tipoDest)) {
-          // (D3) El resultado convertido acaba en un entero sin anchura declarada.
+        } else if (fn.startsWith("hton") && tipoDest && ANCHURA_NO_DECLARADA.has(tipoDest)) {
+          // (D3) El resultado convertido al orden de red acaba en un entero sin
+          // anchura declarada. Con ntohs/ntohl no: el valor ya está en el orden
+          // de la máquina y es un número como otro cualquiera.
           const d = destino!;
           avisar(
             n,
