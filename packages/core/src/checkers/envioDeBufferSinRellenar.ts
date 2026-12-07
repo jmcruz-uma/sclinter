@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { identificadorBase } from "./memcpyRepeatedDestination";
 import { ESCRITURAS } from "./funcionesDeES";
+import { declaracionVigente } from "./scopeResolution";
 
 // Regla: se envía (write/write_n/send/sendto) un buffer declarado en la
 // función en el que no se ha escrito nada, así que lo que se envía no tiene
@@ -29,6 +30,18 @@ import { ESCRITURAS } from "./funcionesDeES";
 // aparición —un memcpy, un read, una asignación, un método del contenedor,
 // pasarlo a otra función, hasta un cout— cuenta como "puede haberse
 // rellenado" y no se avisa.
+//
+// Solo dos clases de aparición no cuentan, porque únicamente LEEN el búfer y
+// no pueden darle valor: ser el origen (segundo argumento) de memcpy o
+// memmove, y pedirle el tamaño con `.size()` o `sizeof`. Si el búfer aparece
+// como origen de memcpy, el mensaje cita esa línea y pide revisar el orden de
+// los argumentos: es el memcpy al revés al montar la PDU, la otra dirección
+// del que vigila memcpy-invertido-al-extraer. Cualquier otra forma de usar
+// `.data()` (guardarlo en un puntero, pasarlo a otra función) sigue contando
+// como posible relleno.
+//
+// Cada aparición se resuelve contra la declaración que ve, así que dos
+// búferes con el mismo nombre en ramas distintas se miran por separado.
 //
 // De ese criterio sale gratis lo que en otras reglas cuesta una excepción
 // explícita: si el buffer se pasa a una función del propio fichero que
@@ -141,6 +154,56 @@ function tipoDeclarado(declaracion: Parser.SyntaxNode): string {
   return tipo.text.replace(/\s+/g, "");
 }
 
+/** El primer identificador `nombre` dentro de la expresión del búfer. */
+function primerIdentificador(n: Parser.SyntaxNode, nombre: string): Parser.SyntaxNode | null {
+  if (n.type === "identifier" && n.text === nombre) return n;
+  for (const hijo of n.namedChildren) {
+    const r = primerIdentificador(hijo, nombre);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** ¿Esta aparición del búfer solo lo LEE? Dos formas, y ninguna más: el
+ * búfer es el origen (segundo argumento) de memcpy o memmove, escrito como
+ * `b`, `b.data()`, `b.data() + k`, `&b[k]` o con un cast delante; o se le
+ * pide el tamaño con `b.size()` o `sizeof(b)`. Devuelve la llamada a memcpy
+ * en el primer caso, para citarla en el mensaje. */
+function soloLee(id: Parser.SyntaxNode): "tamaño" | Parser.SyntaxNode | null {
+  let e: Parser.SyntaxNode = id;
+  for (;;) {
+    const p = e.parent;
+    if (!p) return null;
+    if (p.type === "sizeof_expression") return "tamaño";
+    if (p.type === "field_expression" && p.childForFieldName("argument")?.id === e.id) {
+      const llamada = p.parent;
+      if (llamada?.type !== "call_expression" || llamada.childForFieldName("function")?.id !== p.id) return null;
+      const metodo = p.childForFieldName("field")?.text;
+      if (metodo === "size") return "tamaño";
+      if (metodo !== "data") return null;
+      e = llamada;
+      continue;
+    }
+    if (
+      (p.type === "binary_expression" && p.childForFieldName("left")?.id === e.id) ||
+      (p.type === "subscript_expression" && p.childForFieldName("argument")?.id === e.id) ||
+      p.type === "pointer_expression" ||
+      p.type === "cast_expression" ||
+      p.type === "parenthesized_expression"
+    ) {
+      e = p;
+      continue;
+    }
+    if (p.type === "argument_list") {
+      const llamada = p.parent;
+      const f = nombrePelado(llamada?.childForFieldName("function") ?? null);
+      if ((f === "memcpy" || f === "memmove") && p.namedChildren[1]?.id === e.id) return llamada!;
+      return null;
+    }
+    return null;
+  }
+}
+
 export function findEnvioDeBufferSinRellenarIssues(
   tree: Parser.Tree,
   _language: Parser.Language
@@ -164,23 +227,36 @@ export function findEnvioDeBufferSinRellenarIssues(
     });
     if (envios.length === 0) return;
 
-    const declaraciones = declaracionesSinInicializador(fnDef);
-
     for (const { nombre, llamada, buffer, fn } of envios) {
-      const declaracion = declaraciones.get(nombre);
-      if (!declaracion) continue;
+      const uso = primerIdentificador(buffer, nombre);
+      const declaracion = uso ? declaracionVigente(uso, nombre) : null;
+      if (!declaracion || declaracionesSinInicializador(declaracion).get(nombre)?.id !== declaracion.id) continue;
       const porDefecto = valoresPorDefecto.get(tipoDeclarado(declaracion));
       if (porDefecto === "todos") continue;
 
       let otrasApariciones = 0;
+      const copiasDesde: Parser.SyntaxNode[] = [];
       recorre(fnDef, (n) => {
         if (n.type !== "identifier" || n.text !== nombre) return;
         if (n.startIndex >= declaracion.startIndex && n.endIndex <= declaracion.endIndex) return;
+        if (declaracionVigente(n, nombre)?.id !== declaracion.id) return;
         for (const otro of envios) {
           if (n.startIndex >= otro.llamada.startIndex && n.endIndex <= otro.llamada.endIndex) return;
         }
+        const lectura = soloLee(n);
+        if (lectura === "tamaño") return;
+        if (lectura) {
+          copiasDesde.push(lectura);
+          return;
+        }
         otrasApariciones++;
       });
+      // Se cita el último memcpy anterior al envío, o el primero si todos van detrás.
+      const anteriores = copiasDesde.filter((c) => c.endIndex <= llamada.startIndex);
+      const citada = anteriores.length ? anteriores[anteriores.length - 1] : copiasDesde[0];
+      const alReves = citada
+        ? ` memcpy() copia desde ${nombre} en la línea ${citada.startPosition.row + 1}, no hacia ${nombre}, así que revisa también el orden de sus argumentos.`
+        : "";
 
       if (otrasApariciones === 0) {
         findings.push({
@@ -195,7 +271,7 @@ export function findEnvioDeBufferSinRellenarIssues(
               : porDefecto === "algunos"
                 ? `${nombre}, así que los campos sin valor por defecto no tienen ningún valor válido. `
                 : `${nombre}, así que no tiene ningún valor válido. `) +
-            `Revisa si te has olvidado de rellenarlo, o si rellenaste otra variable por error.`,
+            `Revisa si te has olvidado de rellenarlo, o si rellenaste otra variable por error.` + alReves,
         });
       }
     }

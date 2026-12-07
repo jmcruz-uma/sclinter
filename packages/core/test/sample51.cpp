@@ -150,6 +150,59 @@ void static_a_medias(int sd) {
     (void)write_n(sd, &pdu, sizeof(pdu));
 }
 
+// ============================================================
+// Apariciones que solo leen el búfer: no cuentan como relleno
+// ============================================================
+
+// AVISA: memcpy con los argumentos al revés al montar la PDU. El búfer solo
+// aparece como origen de memcpy, así que nunca recibe valor, y el mensaje
+// cita la línea del memcpy.
+void memcpy_al_reves(int sd, uint8_t tipo, uint8_t slot) {
+    std::array<uint8_t, 6> pdu;
+    size_t desplazamiento = 0;
+    std::memcpy(&tipo, pdu.data() + desplazamiento, sizeof(tipo));
+    desplazamiento += sizeof(tipo);
+    std::memcpy(&slot, &pdu[1], sizeof(slot));
+    (void)write_n(sd, pdu.data(), pdu.size());
+}
+
+// AVISA: pedirle el tamaño tampoco le da valor.
+void solo_se_mira_su_tamano(int sd) {
+    uint8_t slot;
+    size_t n = sizeof(slot);
+    (void)write_n(sd, &slot, n);
+}
+
+// AVISA solo en la rama else: dos búferes con el mismo nombre, uno en cada
+// rama. El de la rama if se rellena; el de la rama else, no.
+void mismo_nombre_en_dos_ramas(int sd, bool suscribir, uint8_t tipo) {
+    if (suscribir) {
+        std::array<uint8_t, 6> mensaje;
+        std::memcpy(mensaje.data(), &tipo, 1);
+        (void)write_n(sd, mensaje.data(), mensaje.size());
+    } else {
+        std::array<uint8_t, 6> mensaje;
+        (void)write_n(sd, mensaje.data(), mensaje.size());
+    }
+}
+
+// CONTROL: se lee con memcpy, pero antes se ha rellenado con read_n.
+void leido_y_despues_copiado_desde(int sd, int otro_fd) {
+    std::array<uint8_t, 6> mensaje;
+    uint8_t tipo;
+    (void)read_n(otro_fd, mensaje.data(), mensaje.size());
+    std::memcpy(&tipo, mensaje.data(), 1);
+    (void)write_n(sd, mensaje.data(), mensaje.size());
+}
+
+// CONTROL: el .data() va a un puntero que escribe en el búfer.
+void rellenado_por_un_puntero(int sd) {
+    std::array<uint8_t, 6> mensaje;
+    uint8_t *p = mensaje.data();
+    for (int i = 0; i < 6; i++) p[i] = 0;
+    (void)write_n(sd, mensaje.data(), mensaje.size());
+}
+
 int main() {
     return 0;
 }
