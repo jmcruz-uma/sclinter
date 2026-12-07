@@ -24,7 +24,13 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //     (`int r = bind(...);` y nada más con r);
 //   - se guarda en una variable local y la sentencia siguiente del mismo
 //     bloque que la nombra le asigna otro valor sin leerla
-//     (`r = bind(...); r = listen(...);`).
+//     (`r = bind(...); r = listen(...);`);
+//   - se guarda en una variable local que ya se había leído antes, pero que
+//     después de esa línea no se vuelve a leer, ni más adelante en la función
+//     ni en un bucle que contenga la asignación, donde la vuelta siguiente sí
+//     podría leerla (`r = bind(...); if (r < 0) ...; r = listen(...);` y nada
+//     más con r). Si se toma su dirección, la nombra una lambda, la función
+//     tiene un goto, o la variable es static o una referencia, no se avisa.
 // No se avisa si el valor se usa de cualquier forma, aunque no se compare con
 // -1 (`buf[n] = 0`), porque entonces habría que adivinar qué se quería
 // comprobar; pasarlo al construir un objeto con paréntesis
@@ -142,6 +148,68 @@ function nombreDeLaFuncion(fn: Parser.SyntaxNode): string | null {
   return n?.type === "identifier" ? n.text : null;
 }
 
+const BUCLES = new Set(["for_statement", "for_range_loop", "while_statement", "do_statement"]);
+
+/** El identificador que declara un declarador, quitando punteros, referencias
+ * y corchetes. */
+function nombreDelDeclarador(d: Parser.SyntaxNode): string | null {
+  let cur: Parser.SyntaxNode | null = d;
+  while (cur && cur.type !== "identifier") cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
+  return cur?.text ?? null;
+}
+
+/** ¿Puede leerse `v` (la variable que declara `decl`) después de que
+ * `asignacion` (una asignación o un declarador con valor inicial) le dé
+ * valor? Puede si hay una lectura más adelante en la función, o en cualquier
+ * punto de un bucle que contenga la asignación, porque en la vuelta siguiente
+ * esa lectura va detrás. Ante una forma de leerla que no se sigue (su
+ * dirección, una lambda que la nombra, un goto, una variable static o una
+ * referencia) responde que sí, y la regla calla. */
+function seConsultaDespues(
+  fn: Parser.SyntaxNode,
+  asignacion: Parser.SyntaxNode,
+  v: string,
+  decl: Parser.SyntaxNode
+): boolean {
+  if (decl.namedChildren.some((h) => h.type === "storage_class_specifier" && h.text === "static")) return true;
+  for (let i = 0; i < decl.childCount; i++) {
+    if (decl.fieldNameForChild(i) !== "declarator") continue;
+    const d = decl.child(i)!;
+    const directo = d.type === "init_declarator" ? d.childForFieldName("declarator") : d;
+    if (directo?.type !== "identifier" && nombreDelDeclarador(d) === v) return true;
+  }
+  const bucles: Parser.SyntaxNode[] = [];
+  for (let p = asignacion.parent; p && p.id !== fn.id; p = p.parent) {
+    if (BUCLES.has(p.type)) bucles.push(p);
+  }
+  const dentro = (n: Parser.SyntaxNode, c: Parser.SyntaxNode) => n.startIndex >= c.startIndex && n.endIndex <= c.endIndex;
+
+  let puede = false;
+  (function walk(n: Parser.SyntaxNode) {
+    if (puede) return;
+    if (n.type === "goto_statement") puede = true;
+    if (n.type === "lambda_expression" && nombra(n, v)) puede = true;
+    if (
+      n.type === "pointer_expression" &&
+      n.childForFieldName("operator")?.type === "&" &&
+      n.childForFieldName("argument")?.text === v
+    ) {
+      puede = true;
+    }
+    if ((n.type === "identifier" || esArgumentoLeidoComoTipo(n)) && n.text === v && !soloSeEscribe(n)) {
+      const vigente = declaracionVigente(n, v);
+      if (
+        (!vigente || vigente.startIndex === decl.startIndex) &&
+        (n.startIndex >= asignacion.endIndex || bucles.some((b) => dentro(n, b)))
+      ) {
+        puede = true;
+      }
+    }
+    for (const h of n.namedChildren) walk(h);
+  })(fn);
+  return puede;
+}
+
 const SI_FALLA = (f: string) => `Si ${f}() falla, devuelve -1, y el programa sigue como si hubiera ido bien.`;
 const BYTES_LEIDOS = ` Además, ese valor dice cuántos bytes se han leído, y 0 significa que el otro extremo ha cerrado.`;
 
@@ -255,26 +323,43 @@ function analiza(tree: Parser.Tree): Aviso[] {
     }
 
     // ¿La siguiente sentencia del bloque que nombra la variable la sobrescribe?
-    if (!sentencia || sentencia.parent?.type !== "compound_statement") return;
-    const hermanas = sentencia.parent.namedChildren;
-    for (let i = hermanas.findIndex((h) => h.id === sentencia!.id) + 1; i < hermanas.length; i++) {
-      const h = hermanas[i];
-      if (h.type === "comment" || !nombra(h, v)) continue;
-      const e = h.type === "expression_statement" ? h.namedChildren[0] : null;
-      const derecha = e?.childForFieldName("right");
-      if (
-        e?.type === "assignment_expression" &&
-        e.childForFieldName("operator")?.text === "=" &&
-        e.childForFieldName("left")?.text === v &&
-        derecha &&
-        !nombra(derecha, v)
-      ) {
+    if (sentencia?.parent?.type === "compound_statement") {
+      const hermanas = sentencia.parent.namedChildren;
+      for (let i = hermanas.findIndex((h) => h.id === sentencia!.id) + 1; i < hermanas.length; i++) {
+        const h = hermanas[i];
+        if (h.type === "comment" || !nombra(h, v)) continue;
+        const e = h.type === "expression_statement" ? h.namedChildren[0] : null;
+        const derecha = e?.childForFieldName("right");
+        if (
+          e?.type === "assignment_expression" &&
+          e.childForFieldName("operator")?.text === "=" &&
+          e.childForFieldName("left")?.text === v &&
+          derecha &&
+          !nombra(derecha, v)
+        ) {
+          avisa(
+            `El valor que devuelve ${f}() se guarda en ${v}, pero en la línea ${h.startPosition.row + 1} se ` +
+              `sustituye por otro sin haberlo consultado. ${SI_FALLA(f)}${lectura}`
+          );
+          return;
+        }
+        break;
+      }
+    }
+
+    // ¿Se consulta después de esta sentencia?
+    if (sentencia && !seConsultaDespues(fn, padre, v, decl)) {
+      if (f === "fork") {
         avisa(
-          `El valor que devuelve ${f}() se guarda en ${v}, pero en la línea ${h.startPosition.row + 1} se ` +
-            `sustituye por otro sin haberlo consultado. ${SI_FALLA(f)}${lectura}`
+          `El valor que devuelve fork() se guarda en ${v}, pero ${v} ya no se vuelve a consultar después ` +
+            `de esta línea, así que no se comprueba si fork() ha fallado y padre e hijo ejecutan el mismo código.`
+        );
+      } else {
+        avisa(
+          `El valor que devuelve ${f}() se guarda en ${v}, pero ${v} ya no se vuelve a consultar ` +
+            `después de esta línea. ${SI_FALLA(f)}${lectura}`
         );
       }
-      return;
     }
   }
 

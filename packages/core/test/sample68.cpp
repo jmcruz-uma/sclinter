@@ -212,6 +212,112 @@ std::string mal_cadena_sin_los_bytes_leidos(int fd) {
     return s;
 }
 
+// --- SC45 y SC56: la variable se había leído antes, pero no después ---
+
+// (w) El resultado de bind() se comprueba, pero el de listen() va a la misma
+// variable y ya no se vuelve a leer -> SÍ avisa en listen
+void mal_no_leido_despues(int sd, sockaddr_in &dir) {
+    int resultado = bind(sd, (sockaddr *)&dir, sizeof(dir));
+    if (resultado < 0) exit(1);
+    resultado = listen(sd, 5);
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        if (c < 0) exit(1);
+        close(c);
+    }
+}
+
+// (x) Lo mismo, comparando la función en vez del resultado (`listen < 0` no
+// compila en C++, por eso aquí va con ==) -> SÍ avisa en listen
+void mal_no_leido_despues_compara_la_funcion(int sd, sockaddr_in &dir) {
+    int resultado = bind(sd, (sockaddr *)&dir, sizeof(dir));
+    if (resultado < 0) exit(1);
+    resultado = listen(sd, 5);
+    if (listen == 0) exit(1);
+}
+
+// (y) El segundo fork() va a la misma variable y no se vuelve a leer
+// -> SÍ avisa en el segundo fork
+void mal_fork_no_leido_despues() {
+    pid_t pid = fork();
+    if (pid < 0) exit(1);
+    if (pid == 0) exit(0);
+    waitpid(pid, nullptr, 0);
+    pid = fork();
+    sleep(1);
+}
+
+// (z) CONTROL: en un bucle, la condición lee el valor en la vuelta siguiente
+// -> no avisa
+void ok_leido_en_la_condicion_del_bucle(int fd) {
+    char buf[16];
+    ssize_t n = 1;
+    while (n > 0) {
+        n = read(fd, buf, sizeof(buf));
+    }
+}
+
+// (aa) CONTROL: el principio del cuerpo del bucle lo lee en la vuelta
+// siguiente -> no avisa
+void ok_leido_al_principio_del_cuerpo(int sd) {
+    char buf[4] = {0};
+    ssize_t r = 0;
+    for (int i = 0; i < 3; i++) {
+        if (r < 0) break;
+        r = write(sd, buf, sizeof(buf));
+    }
+}
+
+// (ab) CONTROL: la misma declaración lo lee -> no avisa
+void ok_leido_en_la_misma_declaracion(int sd) {
+    int r = listen(sd, 5), copia = r;
+    if (copia < 0) exit(1);
+}
+
+// (ac) CONTROL: se lee a través de un puntero -> no avisa
+void ok_leido_por_un_puntero(int sd, sockaddr_in &dir) {
+    int r = bind(sd, (sockaddr *)&dir, sizeof(dir));
+    if (r < 0) exit(1);
+    int *p = &r;
+    r = listen(sd, 5);
+    if (*p < 0) exit(1);
+}
+
+// (ad) CONTROL: una lambda la lee -> no avisa
+void ok_leido_por_una_lambda(int sd, sockaddr_in &dir) {
+    int r = bind(sd, (sockaddr *)&dir, sizeof(dir));
+    auto comprueba = [&r]() { if (r < 0) exit(1); };
+    comprueba();
+    r = listen(sd, 5);
+    comprueba();
+}
+
+// (ae) CONTROL: una referencia escribe en otra variable, que lee quien llama
+// -> no avisa
+void ok_referencia(int sd, sockaddr_in &dir, int &resultado) {
+    int &r = resultado;
+    r = bind(sd, (sockaddr *)&dir, sizeof(dir));
+    if (r < 0) exit(1);
+    r = listen(sd, 5);
+}
+
+// (af) CONTROL: una variable static conserva el valor para la llamada
+// siguiente, que la lee al principio -> no avisa
+void ok_static(int sd) {
+    static int r = 0;
+    if (r < 0) exit(1);
+    r = listen(sd, 5);
+}
+
+// (ag) Sobrescrito antes de leerse y, el segundo, sin leerse después: bind
+// avisa de la sustitución y listen de que ya no se consulta -> SÍ avisan los dos
+void mal_sobrescrito_y_no_leido_despues(int sd, sockaddr_in &dir) {
+    int r = 0;
+    if (r < 0) exit(1);
+    r = bind(sd, (sockaddr *)&dir, sizeof(dir));
+    r = listen(sd, 5);
+}
+
 int main() {
     signal(SIGUSR1, manejadora);
     return 0;
