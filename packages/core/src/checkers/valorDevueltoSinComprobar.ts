@@ -9,7 +9,10 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //     (socket, bind, listen, accept, connect, setsockopt, read, write, send,
 //     recv, sendto, recvfrom, las variantes de read_n y write_n, poll, select,
 //     dup, dup2 y open);
-//   - valor-devuelto-sin-comprobar-fork: fork();
+//   - valor-devuelto-sin-comprobar-fork: fork(), system() y setitimer(), las
+//     llamadas de procesos y señales (el nombre de la regla se quedó en fork).
+//     De system() solo se mira el -1, que indica que no se pudo crear el
+//     proceso que ejecuta la orden; si la orden falla, devuelve su estado;
 //   - valor-devuelto-sin-comprobar-tuberias: pipe() y mkfifo().
 //
 // Nivel 1, bug mecánico: el mensaje explica el problema entero. Si una de
@@ -87,6 +90,8 @@ for (const f of [
   FAMILIA.set(f, "descriptores");
 }
 FAMILIA.set("fork", "fork");
+FAMILIA.set("setitimer", "fork");
+FAMILIA.set("system", "fork");
 FAMILIA.set("pipe", "tuberias");
 FAMILIA.set("mkfifo", "tuberias");
 

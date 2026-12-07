@@ -4,6 +4,7 @@
 
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <netinet/in.h>
 #include <fcntl.h>
@@ -417,6 +418,34 @@ void ok_open_a_funcion_propia() {
     int fd = open("datos.txt", O_RDONLY);
     comprueba_descriptor(fd);
     close(fd);
+}
+
+// --- SC56: setitimer() ---
+
+// (as) setitimer() descartado -> SÍ avisa, con el mensaje general
+void mal_setitimer_descartado() {
+    itimerval t{};
+    t.it_value.tv_sec = 5;
+    setitimer(ITIMER_REAL, &t, nullptr);
+}
+
+// (at) CONTROL: setitimer() comprobado -> no avisa
+void ok_setitimer_comprobado() {
+    itimerval t{};
+    t.it_value.tv_sec = 5;
+    if (setitimer(ITIMER_REAL, &t, nullptr) < 0) exit(1);
+}
+
+// --- SC56: system() ---
+
+// (au) system() descartado -> SÍ avisa, con el mensaje general
+void mal_system_descartado() {
+    system("ls");
+}
+
+// (av) CONTROL: system() comprobado -> no avisa
+void ok_system_comprobado() {
+    if (system("ls") == -1) exit(1);
 }
 
 int main() {
