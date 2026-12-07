@@ -318,6 +318,107 @@ void mal_sobrescrito_y_no_leido_despues(int sd, sockaddr_in &dir) {
     r = listen(sd, 5);
 }
 
+// --- SC45 y SC56: el valor se usa, pero no se compara nunca con -1 ---
+
+// (ah) El descriptor de socket() se usa sin comprobarlo -> SÍ avisa
+void mal_socket_sin_comparar(sockaddr_in &dir) {
+    int sd = socket(AF_INET, SOCK_STREAM, 0);
+    if (connect(sd, (sockaddr *)&dir, sizeof(dir)) < 0) exit(1);
+    close(sd);
+}
+
+// (ai) Solo se distingue al hijo con pid == 0: si fork() falla, el padre
+// sigue con pid -1 -> SÍ avisa
+void mal_fork_solo_hijo() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        exit(0);
+    }
+    wait(nullptr);
+}
+
+// (aj) pid > 0 solo distingue al padre: si fork() falla, el -1 cae en la
+// rama del hijo -> SÍ avisa
+void mal_fork_con_kill() {
+    pid_t pid = fork();
+    if (pid > 0) {
+        kill(pid, SIGTERM);
+        wait(nullptr);
+    } else {
+        exit(0);
+    }
+}
+
+// (ak) El pid se pasa a waitpid() sin haberlo comparado con -1 -> SÍ avisa
+void mal_fork_con_waitpid() {
+    pid_t pid = fork();
+    if (pid == 0) exit(0);
+    waitpid(pid, nullptr, 0);
+}
+
+// (al) El socket de datos va a read_n y write_n, que no lo comprueban
+// -> SÍ avisa
+void mal_accept_sin_comparar(int sd) {
+    char buf[4];
+    int c = accept(sd, nullptr, nullptr);
+    if (read_n(c, buf, sizeof(buf)) < 0) exit(1);
+    if (write_n(c, buf, sizeof(buf)) < 0) exit(1);
+    close(c);
+}
+
+// (am) CONTROL: una comprobación rara, pero que atrapa el -1 -> no avisa
+void ok_socket_menor_que_uno(sockaddr_in &dir) {
+    int sd = socket(AF_INET, SOCK_STREAM, 0);
+    if (sd < 1) exit(1);
+    if (connect(sd, (sockaddr *)&dir, sizeof(dir)) < 0) exit(1);
+    close(sd);
+}
+
+// (an) CONTROL: switch con case -1 -> no avisa
+void ok_fork_switch() {
+    pid_t pid = fork();
+    switch (pid) {
+    case -1:
+        exit(1);
+    case 0:
+        exit(0);
+    default:
+        waitpid(pid, nullptr, 0);
+    }
+}
+
+// (ao) CONTROL: se compara la asignación misma -> no avisa
+void ok_accept_comparado_al_asignar(int sd) {
+    int c;
+    if ((c = accept(sd, nullptr, nullptr)) == -1) exit(1);
+    close(c);
+}
+
+// (ap) CONTROL: se devuelve, y lo comprueba quien llama -> no avisa
+int ok_socket_devuelto() {
+    int sd = socket(AF_INET, SOCK_STREAM, 0);
+    return sd;
+}
+
+// (aq) CONTROL: se copia a otra variable -> no avisa
+void ok_open_copiado() {
+    int fd = open("datos.txt", O_RDONLY);
+    int copia = fd;
+    if (copia < 0) exit(1);
+    close(copia);
+}
+
+// (ar) CONTROL: se pasa a una función propia, que puede comprobarlo
+// -> no avisa
+void comprueba_descriptor(int fd) {
+    if (fd < 0) exit(1);
+}
+void ok_open_a_funcion_propia() {
+    int fd = open("datos.txt", O_RDONLY);
+    comprueba_descriptor(fd);
+    close(fd);
+}
+
 int main() {
     signal(SIGUSR1, manejadora);
     return 0;

@@ -168,13 +168,13 @@ export const RULES: Rule[] = [
   },
   {
     id: "valor-devuelto-sin-comprobar-descriptores",
-    titulo: "el valor que devuelve una llamada de sockets, de E/S o de descriptores se descarta, se guarda sin leerse, se sobrescribe antes de leerse o ya no se lee después de guardarlo",
+    titulo: "el valor que devuelve una llamada de sockets, de E/S o de descriptores se descarta, se guarda sin leerse, se sobrescribe antes de leerse, ya no se lee después de guardarlo o, si es un descriptor nuevo, no se compara nunca con -1",
     resumen: "Valor devuelto por una llamada de sockets o de E/S que no se comprueba",
     run: findValorDevueltoSinComprobarDescriptoresIssues,
   },
   {
     id: "valor-devuelto-sin-comprobar-fork",
-    titulo: "el valor que devuelve fork() se descarta, se guarda sin leerse, se sobrescribe antes de leerse, ya no se lee después de guardarlo o se compara sin guardarlo",
+    titulo: "el valor que devuelve fork() se descarta, se guarda sin leerse, se sobrescribe antes de leerse, ya no se lee después de guardarlo, no se compara nunca con -1 o se compara sin guardarlo",
     resumen: "Valor devuelto por fork() que no se comprueba o no se guarda",
     run: findValorDevueltoSinComprobarForkIssues,
   },

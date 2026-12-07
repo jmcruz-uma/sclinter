@@ -39,6 +39,22 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 // quien llama), en un campo o en un elemento, ni si se descarta de forma
 // explícita con `(void)`.
 //
+// QUINTO CASO, solo para las llamadas que devuelven un descriptor (socket,
+// accept, open, dup) y para fork(): el valor se guarda en una variable local y
+// se usa, pero no se compara nunca con -1. Si la llamada falla, el -1 llega a
+// las llamadas que usan el descriptor, o a la rama de fork() pensada para un
+// pid válido. Cuenta como comprobación una comparación con un literal que deje
+// el -1 a un lado y los valores válidos al otro: `< K` con K >= 0 (también
+// comprobaciones raras como `sd < 1`), `<= K` con K >= -1, `>= 0`, `> -1`,
+// `== -1`, `!= -1`, y `> 0` salvo en fork(), donde solo distingue al padre;
+// y un switch con un `case` negativo. No avisa si el valor se devuelve con
+// return, se copia a otra variable, a un campo o a un elemento (un pollfd, por
+// ejemplo), se pasa a una función propia que no sea read_n ni write_n, se toma
+// su dirección, lo nombra una lambda, la función tiene un goto o la variable
+// es static o una referencia: en todos esos casos la comprobación puede estar
+// en otro sitio. dup2() queda fuera: su
+// resultado casi nunca se guarda, y descartarlo ya lo avisa el primer caso.
+//
 // FORK(). Además de los tres casos anteriores, se avisa si el resultado se
 // compara sin guardarlo (`if (fork() == 0)`, `switch (fork())`): el padre se
 // queda sin el identificador del hijo.
@@ -210,6 +226,94 @@ function seConsultaDespues(
   return puede;
 }
 
+/** Llamadas en las que, aunque el valor se use, se avisa si no se compara
+ * nunca con -1: devuelven un descriptor o un pid, y un -1 sin comprobar acaba
+ * en las llamadas que lo usan o en la rama de un valor válido. */
+const SE_COMPARA_CON_MENOS_UNO = new Set([...DEVUELVEN_DESCRIPTOR, "fork"]);
+
+/** ¿Hay en `fn` una comparación de `v` (la variable que declara `decl`) que
+ * separe el -1 de los valores válidos, o un sitio desde el que la comprobación
+ * podría hacerse en otra parte? `padre` es la asignación o el declarador que
+ * recibe el resultado, que también puede compararse directamente
+ * (`(sd = socket(...)) < 0`). Ver el QUINTO CASO en la cabecera. */
+function seComparaConMenosUno(
+  fn: Parser.SyntaxNode,
+  v: string,
+  decl: Parser.SyntaxNode,
+  padre: Parser.SyntaxNode,
+  f: string,
+  propias: Set<string>
+): boolean {
+  if (decl.namedChildren.some((h) => h.type === "storage_class_specifier" && h.text === "static")) return true;
+  for (let i = 0; i < decl.childCount; i++) {
+    if (decl.fieldNameForChild(i) !== "declarator") continue;
+    const d = decl.child(i)!;
+    const directo = d.type === "init_declarator" ? d.childForFieldName("declarator") : d;
+    if (directo?.type !== "identifier" && nombreDelDeclarador(d) === v) return true;
+  }
+  const esV = (n: Parser.SyntaxNode | null): boolean => {
+    let x = n;
+    while (x?.type === "parenthesized_expression") x = x.namedChildren[0] ?? null;
+    if (!x) return false;
+    if (x.id === padre.id) return true;
+    if (x.type !== "identifier" || x.text !== v) return false;
+    const vigente = declaracionVigente(x, v);
+    return !vigente || vigente.startIndex === decl.startIndex;
+  };
+  const literal = (n: Parser.SyntaxNode | null): number => {
+    const t = (n?.text ?? "").replace(/[\s()]/g, "");
+    return /^-?\d+$/.test(t) ? Number(t) : NaN;
+  };
+  const invertido: Record<string, string> = { "<": ">", ">": "<", "<=": ">=", ">=": "<=" };
+
+  let si = false;
+  (function walk(n: Parser.SyntaxNode) {
+    if (si) return;
+    if (n.type === "goto_statement") si = true;
+    if (n.type === "lambda_expression" && nombra(n, v)) si = true;
+    if (n.type === "binary_expression") {
+      const op = n.childForFieldName("operator")?.text ?? "";
+      const izq = n.childForFieldName("left");
+      const der = n.childForFieldName("right");
+      const otro = esV(izq) ? der : esV(der) ? izq : null;
+      if (otro) {
+        const o = otro === der ? op : invertido[op] ?? op;
+        const k = literal(otro);
+        if (
+          (o === "<" && k >= 0) ||
+          (o === "<=" && k >= -1) ||
+          (o === ">=" && k === 0) ||
+          (o === ">" && (k === -1 || (k === 0 && f !== "fork"))) ||
+          ((o === "==" || o === "!=") && k === -1)
+        ) {
+          si = true;
+        }
+      }
+    }
+    if (
+      n.type === "switch_statement" &&
+      esV(n.childForFieldName("condition")?.namedChildren[0] ?? null) &&
+      n.descendantsOfType("case_statement").some((c) => literal(c.childForFieldName("value")) < 0)
+    ) {
+      si = true;
+    }
+    if (esArgumentoLeidoComoTipo(n) && n.text === v) si = true;
+    if (n.type === "identifier" && n.text === v && esV(n)) {
+      const p = n.parent;
+      if (p?.type === "return_statement") si = true;
+      if (p?.type === "pointer_expression" && p.childForFieldName("operator")?.type === "&") si = true;
+      if (p?.type === "init_declarator" && p.childForFieldName("value")?.id === n.id) si = true;
+      if (p?.type === "assignment_expression" && p.childForFieldName("right")?.id === n.id) si = true;
+      if (p?.type === "argument_list") {
+        const g = p.parent ? nombreLlamado(p.parent) : "";
+        if (propias.has(g) && !LECTURA.has(g) && !ESCRITURA.has(g)) si = true;
+      }
+    }
+    for (const h of n.namedChildren) walk(h);
+  })(fn);
+  return si;
+}
+
 const SI_FALLA = (f: string) => `Si ${f}() falla, devuelve -1, y el programa sigue como si hubiera ido bien.`;
 const BYTES_LEIDOS = ` Además, ese valor dice cuántos bytes se han leído, y 0 significa que el otro extremo ha cerrado.`;
 
@@ -224,6 +328,14 @@ function analiza(tree: Parser.Tree): Aviso[] {
   if (enCache) return enCache;
   const avisos: Aviso[] = [];
   const manejadoras = manejadorasDeSenal(tree.rootNode);
+  const propias = new Set<string>();
+  (function walk(n: Parser.SyntaxNode) {
+    if (n.type === "function_definition") {
+      const nombre = nombreDeLaFuncion(n);
+      if (nombre) propias.add(nombre);
+    }
+    for (const h of n.namedChildren) walk(h);
+  })(tree.rootNode);
 
   (function walk(n: Parser.SyntaxNode) {
     if (n.type === "call_expression") revisa(n);
@@ -359,6 +471,19 @@ function analiza(tree: Parser.Tree): Aviso[] {
           `El valor que devuelve ${f}() se guarda en ${v}, pero ${v} ya no se vuelve a consultar ` +
             `después de esta línea. ${SI_FALLA(f)}${lectura}`
         );
+      }
+      return;
+    }
+
+    // ¿Se usa sin compararlo nunca con -1?
+    if (SE_COMPARA_CON_MENOS_UNO.has(f) && !seComparaConMenosUno(fn, v, decl, padre, f, propias)) {
+      const base =
+        `El valor que devuelve ${f}() se guarda en ${v}, pero ${v} no se compara nunca con -1, así que no ` +
+        `se comprueba si ${f}() ha fallado. Si falla, ${v} vale -1 y `;
+      if (f === "fork") {
+        avisa(base + `el programa sigue como si hubiera ido bien.`);
+      } else {
+        avisa(base + `todas las llamadas que lo usan después fallan también.`);
       }
     }
   }
