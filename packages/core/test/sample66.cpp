@@ -296,6 +296,158 @@ void ok_diez_clientes_en_un_array(int sd) {
     }
 }
 
+// --- Los close() que no dejan seguir al bucle, y los que no se ejecutan ---
+
+// (w) Solo se cierra en las ramas de error, que salen de la función: en una
+// vuelta normal el bucle vuelve a aceptar sin cerrar -> SÍ avisa
+void mal_solo_cierra_en_los_errores(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        if (c < 0) {
+            close(c);
+            return;
+        }
+        char buf[4];
+        if (read(c, buf, sizeof(buf)) < 0) {
+            close(c);
+            exit(1);
+        }
+    }
+}
+
+// (x) CONTROL: después del close() viene un break, y el bucle ya no vuelve a
+// aceptar, así que nada pisa el descriptor -> no avisa
+void ok_cierra_antes_de_un_break(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        char buf[4];
+        ssize_t n = read(c, buf, sizeof(buf));
+        if (n < 0) {
+            close(c);
+            break;
+        }
+    }
+}
+
+// (y) CONTROL: el break que sigue al close() sale del bucle que lee, no del
+// que acepta -> no avisa
+void ok_break_del_bucle_que_lee(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        while (true) {
+            char buf[4];
+            ssize_t n = read(c, buf, sizeof(buf));
+            if (n <= 0) {
+                close(c);
+                break;
+            }
+        }
+    }
+}
+
+// (z) CONTROL: después del close() viene un continue, y la vuelta sigue
+// -> no avisa
+void ok_cierra_y_continua(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        char buf[4];
+        if (read(c, buf, sizeof(buf)) <= 0) {
+            close(c);
+            continue;
+        }
+        atender(c);
+        close(c);
+    }
+}
+
+// (aa) Se acepta un solo cliente antes de un bucle infinito del que solo se
+// sale con return, y el close() de después no se ejecuta nunca -> SÍ avisa
+int mal_cierre_detras_de_un_bucle_infinito(int sd) {
+    int c = accept(sd, nullptr, nullptr);
+    while (1) {
+        char buf[4];
+        if (read(c, buf, sizeof(buf)) <= 0) return 1;
+    }
+    close(c);
+    return 0;
+}
+
+// (ab) CONTROL: del bucle infinito se sale con break, y el close() sí se
+// ejecuta -> no avisa
+void ok_bucle_infinito_con_break(int sd) {
+    int c = accept(sd, nullptr, nullptr);
+    for (;;) {
+        char buf[4];
+        if (read(c, buf, sizeof(buf)) <= 0) break;
+    }
+    close(c);
+}
+
+// (ac) CONTROL: tras el primer cliente se cierra y se sale de la función con
+// un return que está en el bucle de dentro; el de fuera no vuelve a aceptar
+// -> no avisa
+int ok_return_en_el_bucle_de_dentro(int sd) {
+    while (true) {
+        bool fin = false;
+        while (!fin) {
+            int c = accept(sd, nullptr, nullptr);
+            if (c < 0) return 1;
+            atender(c);
+            close(c);
+            return 0;
+        }
+    }
+}
+
+// (ad) CONTROL: cada hijo acepta a su cliente, lo cierra y termina con
+// exit(); en el hijo es el camino normal, no un caso de error -> no avisa.
+// Aquí sí avisa fork-antes-de-accept (SC52), porque es justo su caso.
+void ok_cada_hijo_acepta_cierra_y_termina(int sd) {
+    while (true) {
+        pid_t pid = fork();
+        if (pid < 0) exit(1);
+        if (pid == 0) {
+            int c = accept(sd, nullptr, nullptr);
+            if (c < 0) exit(1);
+            atender(c);
+            close(c);
+            exit(0);
+        }
+        (void)waitpid(pid, nullptr, 0);
+    }
+}
+
+// (ae) Después del accept() hay un bucle infinito sin break, así que el
+// close() de después no se ejecuta nunca y el bucle de fuera no vuelve a
+// aceptar; el otro close() solo se hace antes de un return -> SÍ avisa
+int mal_bucle_interior_sin_salida(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        if (c < 0) {
+            close(c);
+            return 1;
+        }
+        while (1) {
+            char buf[4];
+            if (read(c, buf, sizeof(buf)) <= 0) return 1;
+        }
+        close(c);
+    }
+}
+
+// (af) CONTROL: del bucle interior se sale con break, el close() se ejecuta
+// y el bucle de fuera vuelve a aceptar -> no avisa
+void ok_bucle_interior_con_break(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        while (1) {
+            char buf[4];
+            if (read(c, buf, sizeof(buf)) <= 0) break;
+        }
+        close(c);
+    }
+}
+
 int main() {
     int sd = crear_servidor(5000);
     ok_se_cierra(sd);

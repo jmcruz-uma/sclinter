@@ -4,8 +4,9 @@
 // suyo. No cabe en sample66 porque allí hay close() de parámetros, que
 // podrían cerrarlo y callarían estos avisos.
 //
-// En este fichero el único close() es el de sd, que solo recibe el valor de
-// socket(), así que no puede cerrar ningún descriptor de un cliente.
+// En este fichero, el close() de sd solo recibe el valor de socket(), así que
+// no puede cerrar ningún descriptor de un cliente, y el otro close() no se
+// ejecuta nunca.
 
 #include <sys/socket.h>
 #include <sys/select.h>
@@ -46,6 +47,22 @@ void mal_select_sin_cerrar(int sd) {
             if (c > maximo) maximo = c;
         }
     }
+}
+
+// (c) Un solo cliente, copiado en el array de pollfd, y su único close() está
+// detrás de un bucle infinito del que solo se sale con return -> SÍ avisa
+int mal_poll_con_cierre_que_no_se_ejecuta(int sd) {
+    int c = accept(sd, nullptr, nullptr);
+    pollfd fds[2];
+    fds[0].fd = 0;
+    fds[0].events = POLLIN;
+    fds[1].fd = c;
+    fds[1].events = POLLIN;
+    while (1) {
+        if (poll(fds, 2, -1) < 0) return 1;
+    }
+    close(c);
+    return 0;
 }
 
 int main() {

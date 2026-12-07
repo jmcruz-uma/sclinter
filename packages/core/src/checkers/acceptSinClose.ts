@@ -17,7 +17,7 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //
 // Nivel 1, bug mecánico: el mensaje explica el problema entero.
 //
-// TRES MENSAJES:
+// LOS MENSAJES:
 //   - ningún close() puede llegar al descriptor;
 //   - servidor con fork(): accept() del padre dentro de un bucle que hace
 //     fork() después, y todos los close() de ese bucle que llegan al
@@ -35,7 +35,20 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //     break, un return o un exit() después del accept() que se ejecuta cuando
 //     accept() ha ido bien, sin depender de nada más (`if (c >= 0) break;`).
 //     Una condición del bucle que usa la variable de otra forma también hace
-//     que no se tenga en cuenta. Si no lo es, se mira el bucle de fuera.
+//     que no se tenga en cuenta. Si no lo es, se mira el bucle de fuera, salvo
+//     que lo que sale sea un return o un exit(), que salen también de los
+//     bucles de fuera. Tampoco vuelve a aceptar un bucle en el que, después
+//     del accept(), la vuelta pasa siempre por un bucle infinito sin break;
+//   - en ese bucle que vuelve a aceptar, todos los close() que llegan al
+//     descriptor van seguidos de un return o un exit(), como en las ramas de
+//     error, y en una vuelta normal no se cierra. Un close() en la rama del
+//     hijo no cuenta como caso de error (cerrar y terminar es su camino
+//     normal), y uno seguido de break tampoco, porque después el bucle ya no
+//     vuelve a aceptar y nada pisa el descriptor;
+//   - el close() del camino normal está detrás de un bucle infinito del que
+//     no se sale con break, así que no se ejecuta nunca, y los demás solo se
+//     hacen antes de un return o un exit(). Un close() así no cuenta en
+//     ninguna de las comprobaciones anteriores.
 //
 // Si el resultado de accept() no se guarda en ningún sitio (`accept(sd, ...);`
 // suelto), no se avisa: es un valor devuelto que se descarta, no un
@@ -391,17 +404,27 @@ export function findAcceptSinCloseIssues(tree: Parser.Tree, _language: Parser.La
       continue;
     }
 
+    // Un close() detrás de un bucle infinito del que no se sale con break no
+    // se ejecuta nunca.
+    const cierres = destino.cierres.filter((c) => !detrasDeBucleSinSalida(c));
+    const noSeEjecuta = destino.cierres.find((c) => detrasDeBucleSinSalida(c));
+    const puedeCerrarlo = (c: Parser.SyntaxNode) => !detrasDeBucleSinSalida(c) && puedeSerSuyo(c, nombre);
+    const yElQueNoSeEjecuta = noSeEjecuta
+      ? ` El close() de la línea ${noSeEjecuta.startPosition.row + 1} está detrás de un bucle infinito del que ` +
+        `no se sale con break, así que no llega a ejecutarse.`
+      : "";
+
     if (destino.sePierde) {
-      if (destino.cierres.length > 0 || cierresDelFichero.some((c) => puedeSerSuyo(c, nombre))) continue;
-    } else if (destino.cierres.length > 0) {
+      if (cierres.length > 0 || cierresDelFichero.some(puedeCerrarlo)) continue;
+    } else if (cierres.length > 0) {
       const dentro = (c: Parser.SyntaxNode, b: Parser.SyntaxNode) =>
         c.startIndex >= b.startIndex && c.endIndex <= b.endIndex;
       // ¿Servidor con fork() en el que solo cierra el hijo?
       const forks = variablesDeFork(fn);
       const bucle = dentroDeLaRamaDelHijo(llamada, forks) ? null : bucleDelServidor(llamada);
       if (bucle) {
-        const delHijo = destino.cierres.filter((c) => dentroDeLaRamaDelHijo(c, forks));
-        const delPadreEnElBucle = destino.cierres.some((c) => dentro(c, bucle) && !dentroDeLaRamaDelHijo(c, forks));
+        const delHijo = cierres.filter((c) => dentroDeLaRamaDelHijo(c, forks));
+        const delPadreEnElBucle = cierres.some((c) => dentro(c, bucle) && !dentroDeLaRamaDelHijo(c, forks));
         if (delHijo.length > 0 && !delPadreEnElBucle) {
           findings.push({
             startIndex: llamada.startIndex,
@@ -415,21 +438,52 @@ export function findAcceptSinCloseIssues(tree: Parser.Tree, _language: Parser.La
           continue;
         }
       }
-      // ¿Solo se cierra después del bucle que vuelve a aceptar?
+      // ¿Ningún close() de dentro del bucle que vuelve a aceptar deja que la
+      // vuelta continúe? En la rama del hijo, cerrar y terminar es el camino
+      // normal: el proceso que tiene el descriptor lo cierra y desaparece.
       const lazo = nombre ? bucleQueVuelveAAceptar(llamada, nombre) : null;
-      if (lazo && !destino.cierres.some((c) => dentro(c, lazo))) {
-        const fuera = destino.cierres.find((c) => c.startIndex > lazo.endIndex) ?? destino.cierres[0];
+      if (lazo) {
+        const enElLazo = cierres.filter((c) => dentro(c, lazo));
+        const dejaSeguir = (c: Parser.SyntaxNode) => dentroDeLaRamaDelHijo(c, forks) || !saleDelBucleTras(c, lazo);
+        if (!enElLazo.some(dejaSeguir)) {
+          if (enElLazo.length > 0) {
+            findings.push({
+              startIndex: llamada.startIndex,
+              endIndex: llamada.endIndex,
+              message:
+                `Este socket de datos solo se cierra justo antes de salir del bucle o de la función ` +
+                `(línea ${enElLazo[0].startPosition.row + 1}), como en los casos de error. En una vuelta normal, ` +
+                `el bucle vuelve a llamar a ${quien}() y guarda el nuevo descriptor en la misma variable, así ` +
+                `que el anterior se queda abierto sin que nadie pueda cerrarlo.${yElQueNoSeEjecuta}`,
+            });
+          } else {
+            const fuera = cierres.find((c) => c.startIndex > lazo.endIndex) ?? cierres[0];
+            findings.push({
+              startIndex: llamada.startIndex,
+              endIndex: llamada.endIndex,
+              message:
+                `Este socket de datos solo se cierra después del bucle (línea ${fuera.startPosition.row + 1}). ` +
+                `Cada vuelta del bucle vuelve a llamar a ${quien}() y guarda el nuevo descriptor en la misma ` +
+                `variable, así que el anterior se queda abierto sin que nadie pueda cerrarlo.${yElQueNoSeEjecuta}`,
+            });
+          }
+        }
+      }
+      // Sin bucle que vuelva a aceptar: si el close() del camino normal no se
+      // ejecuta nunca y los demás solo se hacen antes de salir, nadie cierra
+      // el descriptor mientras el programa sigue.
+      if (!lazo && noSeEjecuta && cierres.every((c) => !dentroDeLaRamaDelHijo(c, forks) && saleDelBucleTras(c, fn))) {
         findings.push({
           startIndex: llamada.startIndex,
           endIndex: llamada.endIndex,
           message:
-            `Este socket de datos solo se cierra después del bucle (línea ${fuera.startPosition.row + 1}). ` +
-            `Cada vuelta del bucle vuelve a llamar a ${quien}() y guarda el nuevo descriptor en la misma ` +
-            `variable, así que el anterior se queda abierto sin que nadie pueda cerrarlo.`,
+            `El close() de este socket de datos (línea ${noSeEjecuta.startPosition.row + 1}) está detrás de un ` +
+            `bucle infinito del que no se sale con break, así que no llega a ejecutarse. Los demás close() solo ` +
+            `se hacen justo antes de salir de la función o del programa, como en los casos de error.`,
         });
       }
       continue;
-    } else if (destino.global && cierresDelFichero.some((c) => puedeSerSuyo(c, nombre))) {
+    } else if (destino.global && cierresDelFichero.some(puedeCerrarlo)) {
       // Una global se puede cerrar en cualquier otra función, como una
       // manejadora de señal.
       continue;
@@ -438,9 +492,12 @@ export function findAcceptSinCloseIssues(tree: Parser.Tree, _language: Parser.La
     findings.push({
       startIndex: llamada.startIndex,
       endIndex: llamada.endIndex,
-      message:
-        `No se ha encontrado ningún close() que cierre el socket de datos que devuelve ${quien}(). ` +
-        `Mientras no se cierre, la conexión con ese cliente sigue abierta.`,
+      message: noSeEjecuta
+        ? `El close() de este socket de datos (línea ${noSeEjecuta.startPosition.row + 1}) está detrás de un ` +
+          `bucle infinito del que no se sale con break, así que no llega a ejecutarse. Mientras no se cierre, ` +
+          `la conexión con ese cliente sigue abierta.`
+        : `No se ha encontrado ningún close() que cierre el socket de datos que devuelve ${quien}(). ` +
+          `Mientras no se cierre, la conexión con ese cliente sigue abierta.`,
     });
   }
 
@@ -487,7 +544,11 @@ function bucleQueVuelveAAceptar(llamada: Parser.SyntaxNode, nombre: string): Par
         if (!clases || !conExito(clases.cierta)) continue;
       }
     }
-    if (saleTrasAceptar(lazo, llamada, nombre)) continue;
+    // Un return o un exit() que se ejecuta siempre tras aceptar sale también
+    // de los bucles de fuera; un break, solo de este.
+    const sale = saleTrasAceptar(lazo, llamada, nombre);
+    if (sale === "funcion" || noVuelveAlPrincipio(lazo, llamada)) return null;
+    if (sale === "bucle") continue;
     return lazo;
   }
   return null;
@@ -502,16 +563,22 @@ function usaLaVariable(n: Parser.SyntaxNode, nombre: string): boolean {
 /** ¿Hay en `lazo`, después de `llamada`, un break, un return o un exit() que
  * sale del bucle y se ejecuta cuando accept() ha ido bien sin depender de
  * nada más? Solo puede haber por encima ramas de un if que comparan la
- * variable y que se toman con éxito. */
-function saleTrasAceptar(lazo: Parser.SyntaxNode, llamada: Parser.SyntaxNode, nombre: string): boolean {
+ * variable y que se toman con éxito. Devuelve "funcion" si es un return o un
+ * exit(), que salen de la función entera, "bucle" si es un break, y null si
+ * no hay ninguno. */
+function saleTrasAceptar(
+  lazo: Parser.SyntaxNode,
+  llamada: Parser.SyntaxNode,
+  nombre: string
+): "funcion" | "bucle" | null {
   const asignada = () => true;
-  let sale = false;
+  let sale: "funcion" | "bucle" | null = null;
   (function walk(n: Parser.SyntaxNode) {
-    if (sale) return;
+    if (sale === "funcion") return;
     if (n.type === "function_definition" || n.type === "lambda_expression") return;
     if (n.startIndex > llamada.endIndex && esSalida(n, lazo) && soloDependeDelExito(n, lazo, nombre, asignada)) {
-      sale = true;
-      return;
+      sale = n.type === "break_statement" ? "bucle" : "funcion";
+      if (sale === "funcion") return;
     }
     for (const h of n.namedChildren) walk(h);
   })(lazo);
@@ -560,4 +627,89 @@ function soloDependeDelExito(
     }
   }
   return true;
+}
+
+/** ¿Es `b` un bucle infinito: `while (1)`, `while (true)`, `for (;;)` o un
+ * `do-while` con esa condición? */
+function esBucleInfinito(b: Parser.SyntaxNode): boolean {
+  const c = b.childForFieldName("condition");
+  if (b.type === "for_statement" && !c) return true;
+  if (!["for_statement", "while_statement", "do_statement"].includes(b.type) || !c) return false;
+  return ["1", "true"].includes(c.text.replace(/[\s()]/g, ""));
+}
+
+/** ¿Hay en el bucle `b` un break que salga de él? */
+function tieneBreakQueSale(b: Parser.SyntaxNode): boolean {
+  let hay = false;
+  (function walk(n: Parser.SyntaxNode) {
+    if (hay || n.type === "function_definition" || n.type === "lambda_expression") return;
+    if (n.type === "break_statement" && esSalida(n, b)) hay = true;
+    for (const h of n.namedChildren) walk(h);
+  })(b);
+  return hay;
+}
+
+/** ¿Está `c` detrás de un bucle infinito del que no se sale con break, en un
+ * bloque que también lo contiene? Entonces no se ejecuta nunca: de ese bucle
+ * solo se sale con return o exit(), que no pasan por `c`. Con un goto en la
+ * función no se sabe, y se responde que no. */
+function detrasDeBucleSinSalida(c: Parser.SyntaxNode): boolean {
+  const fn = funcionContenedora(c);
+  if (!fn || fn.descendantsOfType("goto_statement").length > 0) return false;
+  for (let hijo = c, p = c.parent; p && p.id !== fn.id; hijo = p, p = p.parent) {
+    if (p.type !== "compound_statement") continue;
+    for (const h of p.namedChildren) {
+      if (h.startIndex >= hijo.startIndex) break;
+      if (esBucleInfinito(h) && !tieneBreakQueSale(h)) return true;
+    }
+  }
+  return false;
+}
+
+/** ¿Es la sentencia `h` un return o un exit()? Un break no cuenta: después
+ * de él el bucle ya no vuelve a aceptar, y nada pisa el descriptor. */
+function esSentenciaDeSalida(h: Parser.SyntaxNode, lazo: Parser.SyntaxNode): boolean {
+  if (h.type === "return_statement") return true;
+  if (h.type !== "expression_statement") return false;
+  const e = h.namedChildren[0];
+  return e?.type === "call_expression" && esSalida(e, lazo);
+}
+
+/** Después de `c`, ¿sale la vuelta del bucle `lazo` de la función o del
+ * programa? Se mira lo que sigue a `c` en su bloque y en los bloques que lo
+ * contienen, hasta el cuerpo de `lazo`: si aparece antes un return o un
+ * exit(), la vuelta no continúa. Un bucle o un switch intermedio corta la
+ * búsqueda, y entonces se responde que no. */
+function saleDelBucleTras(c: Parser.SyntaxNode, lazo: Parser.SyntaxNode): boolean {
+  for (let hijo = c, p = c.parent; p && p.id !== lazo.id; hijo = p, p = p.parent) {
+    if (BUCLES.includes(p.type) || p.type === "switch_statement") return false;
+    if (p.type !== "compound_statement") continue;
+    for (const h of p.namedChildren) {
+      if (h.startIndex < hijo.endIndex) continue;
+      if (esSentenciaDeSalida(h, lazo)) return true;
+    }
+  }
+  return false;
+}
+
+/** ¿Hay, dentro de `lazo` y después de `llamada`, un bucle infinito sin break
+ * por el que pasa siempre la vuelta? Entonces la vuelta solo termina con un
+ * return o un exit(), y `lazo` no llega a volver a aceptar. Un continue de
+ * `lazo` puede volver al principio sin pasar por él, y entonces se responde
+ * que no. */
+function noVuelveAlPrincipio(lazo: Parser.SyntaxNode, llamada: Parser.SyntaxNode): boolean {
+  const continuesDelLazo = lazo.descendantsOfType("continue_statement").some((c) => {
+    let b: Parser.SyntaxNode | null = c.parent;
+    while (b && !BUCLES.includes(b.type)) b = b.parent;
+    return b?.id === lazo.id;
+  });
+  if (continuesDelLazo) return false;
+  for (let hijo = llamada, p = llamada.parent; p && p.id !== lazo.id; hijo = p, p = p.parent) {
+    if (p.type !== "compound_statement") continue;
+    for (const h of p.namedChildren) {
+      if (h.startIndex < hijo.endIndex) continue;
+      if (esBucleInfinito(h) && !tieneBreakQueSale(h)) return true;
+    }
+  }
+  return false;
 }
