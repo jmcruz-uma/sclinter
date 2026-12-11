@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { funcionContenedora } from "./scopeResolution";
 import { LECTURAS } from "./funcionesDeES";
+import { MAS_SOBRE_STRING } from "./memcpyStringDataProhibited";
 
 // Regla de NORMATIVA (no heurística), hermana de memcpy-string-data-prohibido
 // pero para read/read_n/recv/recvfrom/write/write_n/send/sendto: el
@@ -102,9 +103,8 @@ export function findIoStringDataProhibitedIssues(
                 startIndex: buf.startIndex,
                 endIndex: buf.endIndex,
                 message:
-                  `${bare}(..., ${name}.data(), ...) es muy propenso a errores, ` +
-                  `independientemente de si el tamaño cuadra. Utiliza los métodos propios ` +
-                  `del contenedor en vez de escribir/leer sobre su búfer interno.`,
+                  `${bare}() con ${name}.data() como destino escribe directamente en la ` +
+                  `memoria interna de un std::string, ` + MAS_SOBRE_STRING,
               });
             }
           }

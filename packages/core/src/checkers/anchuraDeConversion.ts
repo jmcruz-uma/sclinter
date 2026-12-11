@@ -152,7 +152,7 @@ const ANCHURA_DE_LA_CONVERSION: Record<string, number> = {
   ntohl: 4,
 };
 
-const CONSEJO = "Para los campos de un mensaje usa enteros de longitud fija (uint16_t, uint32_t...).";
+const NORMA = "y para los campos de un mensaje solo se usan enteros de longitud fija (uint16_t, uint32_t...).";
 
 function pelado(node: Parser.SyntaxNode | null): string {
   return node ? node.text.replace(/\s+/g, "").replace(/^.*::/, "") : "";
@@ -278,10 +278,9 @@ export function findAnchuraDeConversionIssues(
           // (D1) La plantilla deduce el tipo: intercambia los 4 bytes de un int.
           avisar(
             n,
-            `std::byteswap deduce el tipo de su argumento y, como ${arg.text} es ` +
-            `${tipoArg}, se van a intercambiar los bytes que tiene ese tipo. Si luego ` +
-            `intentas guardar menos bytes, se truncan los que hay y te quedas con bytes ` +
-            `erróneos. ${CONSEJO}`
+            `${arg.text} es ${tipoArg}, ${NORMA} std::byteswap intercambia todos los ` +
+              `bytes del tipo de su argumento, así que si luego guardas el resultado en un ` +
+              `campo de menor longitud, se pierden (truncan) los bytes que importan.`
           );
         } else if (anchoArg !== undefined) {
           // (B) con std::byteswap: devuelve tantos bytes como tiene su
@@ -354,9 +353,9 @@ export function findAnchuraDeConversionIssues(
           // (D2) Funciona por el prototipo, no por diseño.
           avisar(
             n,
-            `${arg.text} es de tipo ${tipoArg}, que no tiene un tamaño conocido de antemano, ` +
-              `así que no se ve si la conversión que corresponde es ${fn}() u otra de distinto ` +
-              `tamaño. ${CONSEJO}`
+            `${arg.text} es ${tipoArg}, ${NORMA} Con un tipo cuyo tamaño no se conoce de ` +
+              `antemano, no se ve si la conversión que corresponde es ${fn}() u otra de ` +
+              `distinto tamaño.`
           );
         } else if (fn.startsWith("hton") && tipoDest && ANCHURA_NO_DECLARADA.has(tipoDest)) {
           // (D3) El resultado convertido al orden de red acaba en un entero sin
@@ -366,16 +365,13 @@ export function findAnchuraDeConversionIssues(
           avisar(
             n,
             (d.clase === "variable"
-              ? `el resultado de ${fn}() se guarda en ${d.texto}, de tipo ${tipoDest}, que no ` +
-                `tiene un tamaño conocido de antemano: `
+              ? `el resultado de ${fn}() se guarda en ${d.texto}, que es ${tipoDest}, `
               : d.clase === "retorno"
-                ? `${d.funcion}() devuelve el resultado de ${fn}() como ${tipoDest}, un tipo que ` +
-                  `no tiene un tamaño conocido de antemano: `
+                ? `${d.funcion}() devuelve el resultado de ${fn}() como ${tipoDest}, `
                 : `el resultado de ${fn}() se pasa a ${d.funcion}() en el parámetro ` +
-                  `${d.parametro}, de tipo ${tipoDest}, que no tiene un tamaño conocido de ` +
-                  `antemano: `) +
-              `cuántos de sus bytes son el campo y en qué posición quedan depende de la ` +
-              `máquina. ${CONSEJO}`
+                  `${d.parametro}, que es ${tipoDest}, `) +
+              `${NORMA} En un tipo cuyo tamaño no se conoce de antemano, cuántos de sus ` +
+              `bytes son el campo y en qué posición quedan depende de la máquina.`
           );
         }
       }

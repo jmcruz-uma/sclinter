@@ -51,23 +51,30 @@ export function findStructSinStaticAssertIssues(
   if (tipos.size === 0) return findings;
 
   const verbo = (funcion: string, plural: boolean) => `se ${accionDe(funcion)}${plural ? "n" : ""}`;
-  const finDeMensaje = (type: string) =>
-    `pero no hay ningún static_assert(sizeof(${type}) == N) en el fichero. El ` +
-    `compilador puede meter relleno entre campos y, sin el static_assert, no ` +
-    `hay garantía de que sizeof(${type}) sea el tamaño N que esperas.`;
+  const imperativo = (funcion: string) => {
+    const a = accionDe(funcion);
+    return a[0].toUpperCase() + a.slice(1);
+  };
+  const finDeMensaje = (type: string, funcion: string, plural: boolean) =>
+    `El compilador puede meter bytes de relleno entre ` +
+    `${plural ? `los campos de ${type}` : "sus campos"}, así que sizeof(${type}) puede no ` +
+    `coincidir con los N bytes que ocupa el mensaje en la red. ${imperativo(funcion)} los ` +
+    `campos uno a uno, o añade static_assert(sizeof(${type}) == N) tras la definición de ` +
+    `${type}, que hace que el programa no compile si su tamaño no es exactamente N bytes.`;
 
   for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS)) {
     const t = e.nombreDelTipo;
     const f = e.funcion;
     const message =
       e.forma === "direccion" || e.forma === "elemento"
-        ? `&${e.expresion} es un ${t} y ${verbo(f, false)} entero con ${f}(), ` + finDeMensaje(t)
+        ? `&${e.expresion} es un ${t} y ${verbo(f, false)} entero con ${f}(). ` +
+          finDeMensaje(t, f, false)
         : e.forma === "array"
-          ? `${e.expresion} apunta a estructuras ${t} que ${verbo(f, true)} enteras con ${f}(), ` +
-            finDeMensaje(t)
+          ? `${e.expresion} apunta a estructuras ${t} que ${verbo(f, true)} enteras con ${f}(). ` +
+            finDeMensaje(t, f, true)
           : // Un puntero puede apuntar a una sola estructura o al principio de varias.
             `${e.expresion} apunta a una o varias estructuras ${t} que ${verbo(f, true)} enteras con ` +
-            `${f}(), ` + finDeMensaje(t);
+            `${f}(). ` + finDeMensaje(t, f, true);
     findings.push({ startIndex: e.argumento.startIndex, endIndex: e.argumento.endIndex, message });
   }
 

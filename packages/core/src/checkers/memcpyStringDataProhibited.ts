@@ -20,6 +20,13 @@ import { funcionContenedora } from "./scopeResolution";
 // contenido que ya existe. Prohibirlo ahí no tenía base técnica, era
 // aplicar la norma "por igual" sin pensar en qué rol jugaba el string.
 
+/** Final común de los avisos de SC20 y SC21: por qué no se escribe en la
+ * memoria de un std::string y qué usar en su lugar. */
+export const MAS_SOBRE_STRING =
+  `que gestiona por su cuenta su tamaño y su terminador. Esto es muy propenso a ` +
+  `errores aunque haya espacio para la copia. Para recibir o copiar bytes usa un ` +
+  `std::vector<char> (con espacio suficiente) o un std::array<char, N>.`;
+
 export interface Finding {
   startIndex: number;
   endIndex: number;
@@ -123,10 +130,8 @@ export function findMemcpyStringDataProhibitedIssues(
         startIndex: arg0.startIndex,
         endIndex: arg0.endIndex,
         message:
-          `memcpy() con ${name}.data() como destino es muy delicado y propenso a errores, ` +
-          `independientemente de si el tamaño cuadra. std::string gestiona su terminador y ` +
-          `su tamaño internamente, así que usa los métodos propios del contenedor (resize, ` +
-          `assign, append, operator+=) en vez de escribir sobre su búfer a bajo nivel.`,
+          `memcpy() con ${name}.data() como destino escribe directamente en la memoria ` +
+          `interna de un std::string, ` + MAS_SOBRE_STRING,
       });
     }
   }
