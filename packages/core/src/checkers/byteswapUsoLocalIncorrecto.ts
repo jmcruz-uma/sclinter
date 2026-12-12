@@ -1431,6 +1431,18 @@ const ARGUMENTOS_QUE_NO_SON_USO = new Set([
  * tamaños (ver `operandosAditivos`). */
 const OPERADORES_DE_VALOR = ["*", "/", "%", "<<", ">>", "&", "|", "^"];
 
+/** Los operandos de una cuenta que se usa como tamaño, índice, argumento o
+ * lado de una comparación: los de `operandosAditivos`, bajando además por los
+ * OPERADORES_DE_VALOR. `n / 2 + 1` aporta `n`, `2` y `1`. */
+function operandosDeLaCuenta(e: Parser.SyntaxNode): Parser.SyntaxNode[] {
+  return operandosAditivos(e).flatMap((o) => {
+    const x = desenvuelve(o);
+    const op = x.type === "binary_expression" ? x.childForFieldName("operator")?.text ?? "" : "";
+    if (!OPERADORES_DE_VALOR.includes(op)) return [o];
+    return [x.childForFieldName("left"), x.childForFieldName("right")].flatMap((l) => (l ? operandosDeLaCuenta(l) : []));
+  });
+}
+
 /** Nombre de la función o del método llamado: `resize` en `v.resize(n)`,
  * `static_cast` en `static_cast<int>(x)`, `byteswap` en `std::byteswap(x)`. */
 function nombreDeLaLlamada(f: Parser.SyntaxNode | null): string {
@@ -1497,13 +1509,29 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
     const x = desenvuelve(e);
     if (x.type !== "binary_expression") return;
     const op = x.childForFieldName("operator")?.text ?? "";
+    const coherente = bitABitEntreValoresDeRed(op, x.childForFieldName("left"), x.childForFieldName("right"));
     for (const lado of [x.childForFieldName("left"), x.childForFieldName("right")]) {
       if (!lado) continue;
-      if (OPERADORES_DE_VALOR.includes(op)) {
+      if (OPERADORES_DE_VALOR.includes(op) && !coherente) {
         for (const o of operandosAditivos(lado)) flagIfNetwork(fn, ctx, o, findings, `como operando de ${op}`);
       }
       if (OPERADORES_DE_VALOR.includes(op) || op === "+" || op === "-") operandosDeValor(lado);
     }
+  }
+
+  /** Con &, | y ^, dos valores en orden de red dan un resultado coherente,
+   * también en orden de red (una suma de comprobación con XOR sobre campos del
+   * mensaje): guardarlo no es un uso. Con un lado en orden de host, como una
+   * máscara `0xFF`, sí. Cuando el resultado se usa como tamaño, índice o
+   * argumento, sigue siendo un número en orden de red y se avisa igual (ver
+   * `operandosDeLaCuenta`). */
+  function bitABitEntreValoresDeRed(op: string, a: Parser.SyntaxNode | null, b: Parser.SyntaxNode | null): boolean {
+    if (!["&", "|", "^"].includes(op) || !a || !b) return false;
+    const enRed = (e: Parser.SyntaxNode) => {
+      const o = analyzeExpr(fn, e, e.startIndex, { ...ctx, useNode: desenvuelve(e) }, 0);
+      return o.order === "network" && o.swaps >= 1;
+    };
+    return enRed(a) && enRed(b);
   }
 
   function walk(n: Parser.SyntaxNode) {
@@ -1529,7 +1557,7 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
         for (const lado of ["left", "right"] as const) {
           const nodo = n.childForFieldName(lado);
           if (!nodo) continue;
-          for (const operando of operandosAditivos(nodo)) {
+          for (const operando of operandosDeLaCuenta(nodo)) {
             flagIfNetwork(fn, ctx, operando, findings, "en una comparación");
           }
         }
@@ -1545,7 +1573,7 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
       if ((op === "+=" || op === "-=") && right) {
         const contexto =
           op === "+=" ? "para avanzar un offset (+=)" : "para retroceder un offset (-=)";
-        for (const operando of operandosAditivos(right)) {
+        for (const operando of operandosDeLaCuenta(right)) {
           flagIfNetwork(fn, ctx, operando, findings, contexto);
         }
       }
@@ -1575,14 +1603,14 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
           // POSICIÓN, así que da igual su forma: `mensaje`, `buf.data()`,
           // un cast o un campo de struct funcionan igual.
           if (arg) {
-            for (const op of operandosAditivos(arg).slice(1)) {
+            for (const op of operandosAditivos(arg).slice(1).flatMap(operandosDeLaCuenta)) {
               flagIfNetwork(fn, ctx, op, findings, "como desplazamiento dentro de un búfer");
             }
           }
         }
         const argTam = args[p.tamano];
         if (argTam) {
-          const operandos = operandosAditivos(argTam);
+          const operandos = operandosDeLaCuenta(argTam);
           if (operandos.length > 1) {
             for (const op of operandos) {
               flagIfNetwork(fn, ctx, op, findings, `como parte del tamaño de ${papeles}()`);
@@ -1596,7 +1624,7 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
       const idxList = n.namedChildren.find((c) => c.type === "subscript_argument_list");
       const idx = idxList?.namedChildren[0];
       if (idx) {
-        for (const operando of operandosAditivos(idx)) {
+        for (const operando of operandosDeLaCuenta(idx)) {
           flagIfNetwork(fn, ctx, operando, findings, "como índice de un array ([X])");
         }
       }
@@ -1618,7 +1646,7 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
             if (!u) return;
             propia = { funcion: nombre, linea: def.tree.rootNode.descendantForIndex(u.startIndex).startPosition.row + 1 };
           }
-          for (const op of operandosAditivos(a)) flagIfNetwork(fn, ctx, op, findings, `como argumento de ${nombre}()`, propia);
+          for (const op of operandosDeLaCuenta(a)) flagIfNetwork(fn, ctx, op, findings, `como argumento de ${nombre}()`, propia);
         });
       }
     }
@@ -1632,7 +1660,7 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
         const al = d.type === "init_declarator" ? d.childForFieldName("value") : null;
         if (al?.type === "argument_list") {
           for (const a of al.namedChildren) {
-            for (const op of operandosAditivos(a)) flagIfNetwork(fn, ctx, op, findings, `al construir un ${tipo}`);
+            for (const op of operandosDeLaCuenta(a)) flagIfNetwork(fn, ctx, op, findings, `al construir un ${tipo}`);
           }
         }
         // Si todos los argumentos son nombres, tree-sitter lee la línea como
@@ -1654,9 +1682,21 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
       const compuesto = op.length > 1 && OPERADORES_DE_VALOR.includes(op.slice(0, -1)) ? op.slice(0, -1) : null;
       const izq = n.childForFieldName("left");
       const der = n.childForFieldName("right");
-      if (compuesto && izq) flagIfNetwork(fn, ctx, izq, findings, `como operando de ${compuesto}`);
-      if (compuesto && der) for (const o of operandosAditivos(der)) flagIfNetwork(fn, ctx, o, findings, `como operando de ${compuesto}`);
+      const coherente = compuesto !== null && bitABitEntreValoresDeRed(compuesto, izq, der);
+      if (compuesto && izq && !coherente) flagIfNetwork(fn, ctx, izq, findings, `como operando de ${compuesto}`);
+      if (compuesto && der && !coherente) for (const o of operandosDeLaCuenta(der)) flagIfNetwork(fn, ctx, o, findings, `como operando de ${compuesto}`);
       if (op === "=" && der) operandosDeValor(der);
+    }
+    // 9) incrementar o decrementar el propio valor: `n++`, `--n`, `n += 1`.
+    if (n.type === "update_expression") {
+      const op = n.childForFieldName("operator")?.text ?? "";
+      const arg = n.childForFieldName("argument");
+      if (arg) flagIfNetwork(fn, ctx, arg, findings, op === "++" ? "al incrementarlo (++)" : "al decrementarlo (--)");
+    }
+    if (n.type === "assignment_expression") {
+      const op = n.childForFieldName("operator")?.text ?? "";
+      const izq = n.childForFieldName("left");
+      if ((op === "+=" || op === "-=") && izq) flagIfNetwork(fn, ctx, izq, findings, `como operando de ${op}`);
     }
     if (n.type === "init_declarator") {
       const v = n.childForFieldName("value");

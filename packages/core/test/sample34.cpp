@@ -398,3 +398,32 @@ void operadores(uint16_t valor) {
     uint8_t alto_host = h >> 8;         // no avisa: orden de host
     (void)alto; (void)bajo; (void)doble; (void)alto_host;
 }
+
+// --- Operadores dentro de un uso, e incrementos del propio valor ---
+
+void operadores_en_usos(uint16_t valor, char *d, const char *s) {
+    uint16_t n = htons(valor);
+    std::vector<char> v;
+    v.resize(n / 2);                    // AVISA: argumento
+    memcpy(d, s, n * 2);                // AVISA: parte del tamaño
+    if (n / 2 > 3) return;              // AVISA: comparación
+    d[n % 4] = 0;                       // AVISA: índice
+    n++;                                // AVISA
+    uint16_t m = htons(valor);
+    m += 1;                             // AVISA
+    for (int i = 0; i < m; i++) {}      // AVISA: comparación (el i++ no)
+}
+
+// --- &, | y ^: entre dos valores en orden de red el resultado es coherente ---
+
+void bit_a_bit(uint16_t valor, uint16_t otro) {
+    uint16_t a = htons(valor);
+    uint16_t b = htons(otro);
+    uint16_t control = a ^ b;           // no avisa: los dos en orden de red
+    uint16_t c = htons(otro);
+    c ^= a;                             // no avisa
+    uint16_t bajo = a & 0xFF;           // AVISA: máscara en orden de host
+    uint16_t d = htons(otro);
+    d |= 0x8000;                        // AVISA
+    (void)control; (void)bajo;
+}
