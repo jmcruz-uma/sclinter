@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <cstddef>
+#include <fstream>
 
 ssize_t read_n(int fd, void* data, size_t n);
 ssize_t write_n(int fd, const void* data, size_t n);
@@ -84,4 +85,26 @@ void bug_readN_mayuscula(int fd) {
 void bug_write_N_mayuscula(int fd) {
     std::vector<char> buffer(10);
     (void)write_N(fd, &buffer, 10);
+}
+
+// Flujos de C++: el read() y el write() de un flujo con la dirección del
+// objeto, dentro del reinterpret_cast que exigen.
+void bug_flujos(std::ifstream &entrada, std::ofstream &salida) {
+    std::string texto(10, ' ');
+    std::vector<char> datos(10);
+    entrada.read(reinterpret_cast<char *>(&texto), 10);              // AVISA
+    salida.write(reinterpret_cast<const char *>(&datos), 10);        // AVISA
+}
+
+// El cast se atraviesa también con las funciones de C.
+void bug_write_con_cast(int fd) {
+    std::vector<char> buffer(10);
+    (void)write(fd, (const char *)&buffer, 10);                      // AVISA
+}
+
+// CALLA: con .data() se lee o se escribe el contenido.
+void bien_flujos_con_data(std::ifstream &entrada, std::ofstream &salida) {
+    std::vector<char> datos(10);
+    entrada.read(datos.data(), datos.size());
+    salida.write(datos.data(), datos.size());
 }

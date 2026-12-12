@@ -1,13 +1,16 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
-import { ES_COMPLETA } from "./funcionesDeES";
+import { papelesDeLlamada } from "./funcionesDeES";
+import { quitarCasts } from "./estructurasEnLlamadas";
 
-// Regla: en read/read_n/recv/recvfrom/write/write_n/send/sendto, el
-// buffer de datos es SIEMPRE el segundo argumento (posición 1), aunque
-// el número total de argumentos varíe según la función. Pasar &variable
+// Regla: en read/read_n/recv/recvfrom/write/write_n/send/sendto, y en los
+// métodos read, readsome y write de un flujo de C++ (el papel de cada
+// argumento lo da papelesDeLlamada() de funcionesDeES.ts), pasar &variable
 // de un std::string o std::vector ahí sobreescribe la representación
 // interna del objeto, no su contenido — mismo problema que ya cubre
-// memcpy-direccion-contenedor, aplicado ahora a estas ocho funciones.
+// memcpy-direccion-contenedor, aplicado ahora a la E/S. La dirección se
+// reconoce también dentro de un cast de C o de C++, que con los flujos es
+// obligatorio (`reinterpret_cast<char *>(&texto)`).
 //
 // read_n/write_n son funciones propias del curso (envuelven read/write
 // para garantizar N bytes exactos) — no se detectan "gratis" por llamar
@@ -24,8 +27,6 @@ export interface Finding {
   endIndex: number;
   message: string;
 }
-
-const IO_FUNCS = ES_COMPLETA;
 
 /** Si el nombre corresponde, EN ESE PUNTO, a un std::string o a un
  * std::vector, devuelve cuál de los dos; si no, null. Se resuelve la
@@ -51,32 +52,35 @@ export function findIoContainerAddressIssues(
   const findings: Finding[] = [];
 
   function walk(n: Parser.SyntaxNode) {
-    if (n.type === "call_expression") {
-      const func = n.childForFieldName("function");
-      const bare = func?.text.replace(/^.*::/, "");
-      if (func && bare && IO_FUNCS.includes(bare)) {
-        const args = n.childForFieldName("arguments");
-        const buf = args?.namedChildren[1];
-        if (buf?.type === "pointer_expression") {
-          const target = buf.childForFieldName("argument");
-          if (target?.type === "identifier") {
-            const type = contenedorEnEsePunto(buf, target.text);
-            if (type) {
-              const consejo =
-                type === "std::vector"
-                  ? `Usa ${target.text}.data() sobre contenido ya reservado (tras resize()).`
-                  : "Utilizar memcpy() o E/S directa sobre .data() de un std::string es muy " +
-                  "propenso a errores. Utiliza los métodos propios de std::string para " +
-                  "rellenarlo de contenido.";
-              findings.push({
-                startIndex: buf.startIndex,
-                endIndex: buf.endIndex,
-                message:
-                  `${bare}(..., &${target.text}, ...) sobreescribe/lee la representación ` +
-                  `interna del ${type}, no su contenido real, que está en otra dirección ` +
-                  `de memoria. ${consejo}`,
-              });
-            }
+    const papeles = papelesDeLlamada(n);
+    if (papeles && papeles.sentido !== "copia") {
+      const arg = papeles.sentido === "lee" ? papeles.destino : papeles.origen;
+      const buf = arg ? quitarCasts(arg) : null;
+      if (arg && buf?.type === "pointer_expression" && buf.child(0)?.text === "&") {
+        const target = buf.childForFieldName("argument");
+        if (target?.type === "identifier") {
+          const type = contenedorEnEsePunto(buf, target.text);
+          if (type) {
+            const consejo =
+              type === "std::vector"
+                ? `Usa ${target.text}.data() sobre contenido ya reservado (tras resize()).`
+                : "Utilizar memcpy() o E/S directa sobre .data() de un std::string es muy " +
+                "propenso a errores. Utiliza los métodos propios de std::string para " +
+                "rellenarlo de contenido.";
+            // En un método el búfer es el primer argumento; en una función
+            // de C va detrás del descriptor.
+            const llamada = papeles.nombre.slice(0, -2);
+            const forma = papeles.esMetodo
+              ? `${llamada}(&${target.text}, ...)`
+              : `${llamada}(..., &${target.text}, ...)`;
+            findings.push({
+              startIndex: arg.startIndex,
+              endIndex: arg.endIndex,
+              message:
+                `${forma} sobreescribe/lee la representación ` +
+                `interna del ${type}, no su contenido real, que está en otra dirección ` +
+                `de memoria. ${consejo}`,
+            });
           }
         }
       }
