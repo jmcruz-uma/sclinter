@@ -1,9 +1,10 @@
 import Parser from "web-tree-sitter";
 import { identificadorBase } from "./memcpyRepeatedDestination";
-import { ESCRITURAS } from "./funcionesDeES";
+import { papelesDeLlamada } from "./funcionesDeES";
 import { declaracionVigente } from "./scopeResolution";
 
-// Regla: se envía (write/write_n/send/sendto) un buffer declarado en la
+// Regla: se envía o se escribe (write/write_n/send/sendto, o el write de un
+// flujo de C++; ver papelesDeLlamada() en funcionesDeES.ts) un buffer declarado en la
 // función en el que no se ha escrito nada, así que lo que se envía no tiene
 // ningún valor válido. Si el búfer es `static`, empieza con todos sus bytes a
 // 0, y el mensaje lo dice; enviar ceros sin haberlo rellenado sigue siendo el
@@ -69,8 +70,6 @@ export interface Finding {
   endIndex: number;
   message: string;
 }
-
-const SEND_FUNCS = ESCRITURAS;
 
 function nombrePelado(node: Parser.SyntaxNode | null): string {
   return node ? node.text.replace(/\s+/g, "").replace(/^.*::/, "") : "";
@@ -214,16 +213,15 @@ export function findEnvioDeBufferSinRellenarIssues(
   recorre(tree.rootNode, (fnDef) => {
     if (fnDef.type !== "function_definition") return;
 
-    // Llamadas de envío de esta función, con el nombre base de su buffer
-    // (siempre el segundo argumento en las cuatro funciones).
+    // Llamadas de envío o de escritura de esta función, con el nombre base de
+    // su buffer y cómo se cita la llamada en el aviso.
     const envios: { nombre: string; llamada: Parser.SyntaxNode; buffer: Parser.SyntaxNode; fn: string }[] = [];
     recorre(fnDef, (n) => {
-      if (n.type !== "call_expression") return;
-      const bare = nombrePelado(n.childForFieldName("function"));
-      if (!SEND_FUNCS.includes(bare)) return;
-      const buffer = n.childForFieldName("arguments")?.namedChildren[1];
-      const nombre = identificadorBase(buffer ?? null);
-      if (buffer && nombre) envios.push({ nombre, llamada: n, buffer, fn: bare });
+      const papeles = papelesDeLlamada(n);
+      if (papeles?.sentido !== "escribe") return;
+      const buffer = papeles.origen;
+      const nombre = identificadorBase(buffer);
+      if (buffer && nombre) envios.push({ nombre, llamada: n, buffer, fn: papeles.nombre });
     });
     if (envios.length === 0) return;
 
@@ -263,14 +261,14 @@ export function findEnvioDeBufferSinRellenarIssues(
           startIndex: buffer.startIndex,
           endIndex: buffer.endIndex,
           message:
-            `${fn}() envía ${nombre}, pero en toda la función no se escribe nada en ` +
+            `${fn} envía o escribe ${nombre}, pero ${nombre} no se rellena en ningún punto de ` +
             (esStatic(declaracion)
               ? porDefecto === "algunos"
-                ? `${nombre}. Como es static, los campos sin valor por defecto valen 0. `
-                : `${nombre}. Como es static, todos sus bytes valen 0. `
+                ? `la función. Como es static, los campos sin valor por defecto valen 0. `
+                : `la función. Como es static, todos sus bytes valen 0. `
               : porDefecto === "algunos"
-                ? `${nombre}, así que los campos sin valor por defecto no tienen ningún valor válido. `
-                : `${nombre}, así que no tiene ningún valor válido. `) +
+                ? `la función, así que los campos sin valor por defecto no tienen ningún valor válido. `
+                : `la función, así que no tiene ningún valor válido. `) +
             `Revisa si te has olvidado de rellenarlo, o si rellenaste otra variable por error.` + alReves,
         });
       }

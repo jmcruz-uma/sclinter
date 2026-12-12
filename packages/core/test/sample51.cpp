@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <array>
 #include <string>
+#include <fstream>
 #include <sys/types.h>
 
 // sample51 — envio-de-buffer-sin-rellenar.
@@ -205,4 +206,24 @@ void rellenado_por_un_puntero(int sd) {
 
 int main() {
     return 0;
+}
+
+// --- Flujos de C++: el write() de un flujo también escribe el búfer. ---
+
+struct Registro {
+    uint16_t id;
+    uint16_t valor;
+};
+
+// AVISA: se escribe en el fichero un registro que nunca se ha rellenado.
+void bug_escribe_registro_sin_rellenar(std::ofstream &salida) {
+    Registro r;
+    salida.write(reinterpret_cast<const char *>(&r), sizeof(r));
+}
+
+// CALLA: el registro se rellena antes con el read() de otro flujo.
+void bien_copia_registro(std::ifstream &entrada, std::ofstream &salida) {
+    Registro r;
+    entrada.read(reinterpret_cast<char *>(&r), sizeof(r));
+    salida.write(reinterpret_cast<const char *>(&r), sizeof(r));
 }
