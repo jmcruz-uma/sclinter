@@ -1,13 +1,17 @@
 import Parser from "web-tree-sitter";
 import { funcionContenedora } from "./scopeResolution";
-import { LECTURAS } from "./funcionesDeES";
+import { papelesDeLlamada } from "./funcionesDeES";
+import { quitarCasts } from "./estructurasEnLlamadas";
 
 // Regla (nivel 1, mecánico — a diferencia de io-string-data, que es
-// normativa): escribir bytes de la red sobre el buffer de un std::vector
-// VACÍO es comportamiento indefinido. `v.data()` de un vector recién
-// default-construido (tamaño 0) no apunta a memoria escribible; leer ahí
-// con read/read_n/recv/recvfrom (2º argumento) o copiar ahí con memcpy
-// (1er argumento) desborda.
+// normativa): escribir bytes recibidos o leídos sobre el buffer de un
+// std::vector VACÍO es comportamiento indefinido. `v.data()` de un vector
+// recién default-construido (tamaño 0) no apunta a memoria escribible; leer
+// ahí con read/read_n/recv/recvfrom o con el read/readsome de un flujo de C++,
+// o copiar ahí con memcpy, desborda. El papel de cada argumento lo da
+// papelesDeLlamada() de funcionesDeES.ts, y el `.data()` se reconoce también
+// dentro de un cast, que con los flujos y un vector de uint8_t o std::byte es
+// obligatorio.
 //
 // A DIFERENCIA de std::string, recibir a un std::vector<char> (o
 // <uint8_t>/<std::byte>) SÍ es el patrón recomendado en la asignatura —
@@ -31,9 +35,6 @@ export interface Finding {
   endIndex: number;
   message: string;
 }
-
-const READ_FUNCS = LECTURAS; // vector = destino en 2º arg
-// memcpy: vector = destino en 1er arg.
 
 // Tipos de elemento que corresponden a un buffer de bytes (texto del tipo
 // ya normalizado sin espacios).
@@ -124,32 +125,26 @@ export function findIoVectorDataIssues(tree: Parser.Tree, _language: Parser.Lang
   const findings: Finding[] = [];
 
   function walk(n: Parser.SyntaxNode) {
-    if (n.type === "call_expression") {
-      const func = n.childForFieldName("function");
-      const bare = func?.text.replace(/\s+/g, "").replace(/^.*::/, "");
-      if (func && bare) {
-        const args = n.childForFieldName("arguments");
-        // read/read_n/recv/recvfrom → destino en 2º arg; memcpy → 1er arg.
-        let dest: Parser.SyntaxNode | undefined;
-        if (READ_FUNCS.includes(bare)) dest = args?.namedChildren[1];
-        else if (bare === "memcpy") dest = args?.namedChildren[0];
+    const papeles = papelesDeLlamada(n);
+    if (papeles) {
+      // Las lecturas y memcpy escriben en el destino; las escrituras no tienen.
+      const dest = papeles.destino;
 
-        if (dest) {
-          const fn = funcionContenedora(n);
-          if (fn) {
-            const vectors = emptyByteVectorNames(fn);
-            const name = vectorDataTarget(dest, vectors);
-            if (name && !hasSizingBefore(fn, name, n.startIndex)) {
-              findings.push({
-                startIndex: dest.startIndex,
-                endIndex: dest.endIndex,
-                message:
-                  `${name}.data() se usa como destino de ${bare}() pero ${name} es un ` +
-                  `std::vector vacío (con tamaño 0): su .data() no apunta a memoria válida ` +
-                  `para escribir. Dimensiónalo antes con ${name}.resize(n) o constrúyelo ` +
-                  `con tamaño (std::vector<...> ${name}(n)).`,
-              });
-            }
+      if (dest) {
+        const fn = funcionContenedora(n);
+        if (fn) {
+          const vectors = emptyByteVectorNames(fn);
+          const name = vectorDataTarget(quitarCasts(dest), vectors);
+          if (name && !hasSizingBefore(fn, name, n.startIndex)) {
+            findings.push({
+              startIndex: dest.startIndex,
+              endIndex: dest.endIndex,
+              message:
+                `${name}.data() se usa como destino de ${papeles.nombre}, pero ${name} es un ` +
+                `std::vector vacío, con tamaño 0, así que su .data() no apunta a memoria en la ` +
+                `que se pueda escribir. Dimensiónalo antes con ${name}.resize(n) o constrúyelo ` +
+                `con tamaño (std::vector<...> ${name}(n)).`,
+            });
           }
         }
       }

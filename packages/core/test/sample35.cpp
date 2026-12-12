@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstring>
 #include <unistd.h>
+#include <fstream>
 
 ssize_t read_n(int fd, void* d, size_t n);
 ssize_t write_n(int fd, const void* d, size_t n);
@@ -60,4 +61,23 @@ void fuera_alcance_vector_int(int fd) {
 void bien_origen_write(int fd) {
     std::vector<char> v;
     (void)write_n(fd, v.data(), 0);
+}
+
+// Flujos de C++: el read() y el readsome() de un flujo también escriben en el
+// destino. Con un vector de uint8_t el reinterpret_cast es obligatorio.
+void bug_lectura_con_flujo(std::ifstream &entrada) {
+    std::vector<char> texto;
+    std::vector<uint8_t> bytes;
+    entrada.read(texto.data(), 8);                                  // AVISA
+    entrada.readsome(reinterpret_cast<char *>(bytes.data()), 8);    // AVISA
+}
+
+// CALLA: vector dimensionado antes, y el write() de un flujo, donde el vector
+// es el origen.
+void bien_lectura_con_flujo(std::ifstream &entrada, std::ofstream &salida) {
+    std::vector<char> texto;
+    texto.resize(8);
+    entrada.read(texto.data(), texto.size());
+    std::vector<char> vacio;
+    salida.write(vacio.data(), 0);
 }
