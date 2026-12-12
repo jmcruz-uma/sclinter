@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include <cstddef>
 #include <fstream>
+#include <map>
 
 ssize_t read_n(int fd, void* data, size_t n);
 ssize_t write_n(int fd, const void* data, size_t n);
@@ -107,4 +108,40 @@ void bien_flujos_con_data(std::ifstream &entrada, std::ofstream &salida) {
     std::vector<char> datos(10);
     entrada.read(datos.data(), datos.size());
     salida.write(datos.data(), datos.size());
+}
+
+// ============================================================
+// Resolución de ámbito con declaraciones que no son una sentencia suelta:
+// la variable de un for de rango, la del inicio de un if y los nombres de
+// una desestructuración.
+// ============================================================
+
+// La variable del for es un char que sombrea al std::string de fuera. CALLA.
+void sombra_for_de_rango(int fd, const std::vector<char> &v) {
+    std::string c;
+    for (char c : v) { (void)read(fd, &c, 1); }
+    (void)c;
+}
+
+// Control del anterior, al revés: fuera hay un char y la variable del for es
+// un std::string. AVISA.
+void sombra_for_de_rango_string(int fd, std::vector<std::string> &v) {
+    char s = 0;
+    for (std::string &s : v) { (void)read(fd, &s, 10); }
+    (void)s;
+}
+
+// El char declarado al inicio del if sombrea al std::string. CALLA.
+void sombra_inicio_de_if(int fd) {
+    std::string b;
+    if (char b = 0; fd > 0) { (void)read(fd, &b, 1); }
+    (void)b;
+}
+
+// El segundo nombre de la desestructuración (un char) sombrea al
+// std::string. CALLA.
+void sombra_desestructuracion(int fd, std::map<int, char> &m) {
+    std::string w;
+    for (auto &[k, w] : m) { (void)read(fd, &w, 1); (void)k; }
+    (void)w;
 }

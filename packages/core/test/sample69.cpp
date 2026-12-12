@@ -73,3 +73,21 @@ std::size_t segundo_nombre_de_la_declaracion() {
 int main() {
     return 0;
 }
+
+// ============================================================
+// La variable de un for de rango
+// ============================================================
+
+// La variable del for es un std::string que sombrea a un int. AVISA.
+void sizeof_variable_de_for_de_rango(std::vector<std::string> &v, std::size_t *t) {
+    int s = 0;
+    for (const std::string &s : v) { *t += sizeof(s); }
+    (void)s;
+}
+
+// En la expresión que se recorre, la variable del for aún no existe: el
+// sizeof es del std::string de fuera. AVISA.
+void sizeof_en_la_expresion_recorrida(std::size_t *t) {
+    std::string r = "hola";
+    for (char r : std::to_string(sizeof(r))) { *t += static_cast<unsigned char>(r); }
+}

@@ -60,12 +60,33 @@ export function nombresDeclarados(declaration: Parser.SyntaxNode): string[] {
   for (let i = 0; i < declaration.childCount; i++) {
     if (declaration.fieldNameForChild(i) !== "declarator") continue;
     let cur: Parser.SyntaxNode | null = declaration.child(i);
-    while (cur && cur.type !== "identifier") {
+    while (cur && cur.type !== "identifier" && cur.type !== "structured_binding_declarator") {
       cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
     }
-    if (cur) nombres.push(cur.text);
+    // `auto [k, v] = par;` o `for (auto& [k, v] : m)`: un declarador con
+    // varios nombres.
+    if (cur?.type === "structured_binding_declarator") {
+      for (const n of cur.namedChildren) if (n.type === "identifier") nombres.push(n.text);
+    } else if (cur) nombres.push(cur.text);
   }
   return nombres;
+}
+
+/** Las declaraciones que aporta al ámbito un hijo de un bloque: él mismo si
+ * es una `declaration`; la del inicio de un `if` o un `switch`
+ * (`if (int n = f(); n > 0)`, que tree-sitter guarda en un `init_statement`);
+ * y la de la condición de un `if` o un `while` (`while (T *p = siguiente())`).
+ * Las dos últimas están anidadas dentro de un `condition_clause`, así que
+ * también se miran cuando el hijo es el propio `if`, `switch` o `while`. */
+function declaracionesDe(hijo: Parser.SyntaxNode): Parser.SyntaxNode[] {
+  if (hijo.type === "declaration") return [hijo];
+  if (hijo.type === "init_statement") return hijo.namedChildren.filter((c) => c.type === "declaration");
+  if (hijo.type === "condition_clause") {
+    const r: Parser.SyntaxNode[] = [];
+    for (const c of hijo.namedChildren) r.push(...declaracionesDe(c));
+    return r;
+  }
+  return [];
 }
 
 /** El texto del tipo de una declaración, sin espacios (`std::array<char,10>`).
@@ -92,7 +113,9 @@ function parametrosDe(fnDef: Parser.SyntaxNode): Parser.SyntaxNode[] {
 
 /** La declaración de `name` VIGENTE en el punto `useNode`, o null si no se
  * encuentra ninguna visible. Devuelve el nodo de la declaración para que
- * cada regla mire lo que le interese (normalmente el tipo). */
+ * cada regla mire lo que le interese (normalmente el tipo): una
+ * `declaration`, una `parameter_declaration` o, para la variable de un `for`
+ * de rango, el `for_range_loop`. */
 export function declaracionVigente(
   useNode: Parser.SyntaxNode,
   name: string
@@ -106,8 +129,21 @@ export function declaracionVigente(
     // una coincidencia por nivel.
     for (const hijo of ambito.namedChildren) {
       if (hijo.startIndex >= useNode.startIndex) break;
-      if (hijo.type !== "declaration") continue;
-      if (nombresDeclarados(hijo).includes(name)) return hijo;
+      for (const d of declaracionesDe(hijo)) {
+        if (d.startIndex < useNode.startIndex && nombresDeclarados(d).includes(name)) return d;
+      }
+    }
+
+    // La variable de un `for` de rango (`for (std::string &s : v)`) cuelga
+    // del propio bucle, con sus campos `type` y `declarator`, y solo es
+    // visible en el cuerpo: en `v`, la expresión que se recorre, todavía no
+    // existe. Se devuelve el bucle, que tiene esos dos campos como una
+    // `declaration`.
+    if (ambito.type === "for_range_loop") {
+      const cuerpo = ambito.childForFieldName("body");
+      if (cuerpo && useNode.startIndex >= cuerpo.startIndex && nombresDeclarados(ambito).includes(name)) {
+        return ambito;
+      }
     }
 
     // Los parámetros son el ámbito más exterior de la función.
