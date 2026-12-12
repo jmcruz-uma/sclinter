@@ -28,7 +28,7 @@ import { memoriaDeString } from "./memoriaDeString";
  * memoria de un std::string y qué usar en su lugar. */
 export const MAS_SOBRE_STRING =
   `que gestiona por su cuenta su tamaño y su terminador. Esto es muy propenso a ` +
-  `errores aunque haya espacio para la copia. Para recibir o copiar bytes usa un ` +
+  `errores aunque haya espacio para la copia. Para recibir, leer o copiar bytes usa un ` +
   `std::vector<char> (con espacio suficiente) o un std::array<char, N>.`;
 
 export interface Finding {

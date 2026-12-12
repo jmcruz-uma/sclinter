@@ -4,6 +4,7 @@
 #include <vector>
 #include <sys/socket.h>
 #include <cstddef>
+#include <fstream>
 
 ssize_t read_n(int fd, void* data, size_t n);
 
@@ -91,4 +92,18 @@ void bug_puntero_a_string(int fd, std::string *ps) {
 void bien_envio_de_un_elemento(int fd) {
     std::vector<std::string> mensaje(4, std::string(10, ' '));
     (void)write(fd, mensaje[1].data(), mensaje[1].size());
+}
+
+// Flujos de C++: el read() y el readsome() de un flujo también escriben en el
+// búfer que reciben.
+void bug_lectura_con_flujo(std::ifstream &entrada) {
+    std::string texto(10, ' ');
+    entrada.read(texto.data(), texto.size());                     // AVISA
+    entrada.readsome(&texto[0], 4);                               // AVISA
+}
+
+// CALLA: con el write() de un flujo el string es el origen.
+void bien_escritura_con_flujo(std::ofstream &salida) {
+    std::string texto = "hola";
+    salida.write(texto.data(), texto.size());
 }
