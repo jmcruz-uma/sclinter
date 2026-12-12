@@ -1,7 +1,7 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente, funcionContenedora } from "./scopeResolution";
-import { ESCRITURAS, LECTURAS } from "./funcionesDeES";
-import { tamanosAfirmados, tiposDeEstructura } from "./estructurasEnLlamadas";
+import { papelesDeLlamada } from "./funcionesDeES";
+import { quitarCasts, tamanosAfirmados, tiposDeEstructura } from "./estructurasEnLlamadas";
 import { tipoDeExpresion, TipoResuelto } from "./tipoDeExpresion";
 
 // Regla: memcpy(array.data(), ..., n) o memcpy(..., array.data(), n)
@@ -24,7 +24,9 @@ import { tipoDeExpresion, TipoResuelto } from "./tipoDeExpresion";
 //
 // SEGUNDA PARTE: el mismo desbordamiento con cualquier objeto de tamaño
 // conocido, en memcpy y en las funciones de lectura y escritura (read,
-// read_n, recv, recvfrom, write, write_n, send, sendto, con sus variantes).
+// read_n, recv, recvfrom, write, write_n, send, sendto, con sus variantes, y
+// los métodos read, readsome y write de los flujos de C++; ver
+// papelesDeLlamada() en funcionesDeES.ts).
 // El objeto es una variable de un tipo de anchura fija, un array de C con
 // todas sus dimensiones escritas con números, un std::array, un campo de una
 // estructura del fichero o lo que haya detrás de `*p`, `p->campo` o
@@ -218,18 +220,12 @@ function bytesDeObjeto(t: TipoResuelto, estructura: TamanoDeEstructura): { bytes
   };
 }
 
+/** Lo que queda dentro de los paréntesis y de los casts de C y de C++
+ * (`(char *)&ip`, `reinterpret_cast<char *>(&ip)`). Con los flujos de C++ el
+ * reinterpret_cast es obligatorio, así que sin atravesarlo sus métodos no se
+ * verían nunca. */
 function sinConversiones(n: Parser.SyntaxNode): Parser.SyntaxNode {
-  let cur = n;
-  for (;;) {
-    const dentro =
-      cur.type === "cast_expression"
-        ? cur.childForFieldName("value")
-        : cur.type === "parenthesized_expression" && cur.namedChildCount === 1
-          ? cur.namedChild(0)
-          : null;
-    if (!dentro) return cur;
-    cur = dentro;
-  }
+  return quitarCasts(n);
 }
 
 /** ¿Es `x` el nombre de un parámetro declarado como array, que en realidad
@@ -324,15 +320,13 @@ function desbordamientosDeObjetos(raiz: Parser.SyntaxNode, yaAvisados: Set<numbe
     return null;
   };
   for (const call of raiz.descendantsOfType("call_expression")) {
-    const nombre = call.childForFieldName("function")?.text.replace(/^(std)?::/, "") ?? "";
-    const args = call.childForFieldName("arguments")?.namedChildren ?? [];
-    // [argumento, true si la función escribe en él]
-    let punteros: [Parser.SyntaxNode, boolean][];
-    if (nombre === "memcpy" && args.length === 3) punteros = [[args[0], true], [args[1], false]];
-    else if (LECTURAS.includes(nombre) && args.length >= 3) punteros = [[args[1], true]];
-    else if (ESCRITURAS.includes(nombre) && args.length >= 3) punteros = [[args[1], false]];
-    else continue;
-    const tam = args[2];
+    const papeles = papelesDeLlamada(call);
+    const tam = papeles?.tamano;
+    if (!papeles || !tam) continue;
+    // [argumento, true si la llamada escribe en él]
+    const punteros: [Parser.SyntaxNode, boolean][] = [];
+    if (papeles.destino) punteros.push([papeles.destino, true]);
+    if (papeles.origen) punteros.push([papeles.origen, false]);
     if (tam.type !== "number_literal") continue;
     const n = parseInt(tam.text, 10);
     if (Number.isNaN(n)) continue;
@@ -349,9 +343,9 @@ function desbordamientosDeObjetos(raiz: Parser.SyntaxNode, yaAvisados: Set<numbe
         startIndex: arg.startIndex,
         endIndex: arg.endIndex,
         message: escribe
-          ? `${nombre}() podría escribir hasta ${n} bytes en ${dir}, ${queda} Eso desbordaría la ` +
+          ? `${papeles.nombre} podría escribir hasta ${n} bytes en ${dir}, ${queda} Eso desbordaría la ` +
             `memoria asignada, corrompiendo una zona que no le corresponde.`
-          : `${nombre}() podría leer hasta ${n} bytes de ${dir}, ${queda} Eso leería fuera de la ` +
+          : `${papeles.nombre} podría leer hasta ${n} bytes de ${dir}, ${queda} Eso leería fuera de la ` +
             `memoria asignada, en una zona que no le corresponde.`,
       });
     }

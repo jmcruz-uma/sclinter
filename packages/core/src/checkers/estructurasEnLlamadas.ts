@@ -144,7 +144,7 @@ function formaDeclarada(
 const CASTS_DE_CXX = ["reinterpret_cast", "static_cast", "const_cast"];
 
 /** Lo que queda dentro de un cast: `(char *)&pdu`, `reinterpret_cast<char*>(&pdu)`. */
-function quitarCasts(n: Parser.SyntaxNode): Parser.SyntaxNode {
+export function quitarCasts(n: Parser.SyntaxNode): Parser.SyntaxNode {
   let cur = n;
   for (;;) {
     if (cur.type === "cast_expression") {

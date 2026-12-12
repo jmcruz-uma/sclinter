@@ -1,6 +1,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -155,6 +156,22 @@ void estructura_sin_static_assert(int sd) {
 void entero_sin_anchura_fija(int sd) {
     int n = 0;
     (void)read(sd, &n, 8);
+}
+
+// Los métodos read, readsome y write de un flujo de C++ también escriben o
+// leen la memoria del objeto que reciben.
+void bug_flujos(std::ifstream &entrada, std::ofstream &salida) {
+    uint32_t ip = 0;
+    uint16_t seq = 1;
+    entrada.read(reinterpret_cast<char *>(&ip), 32);           // AVISA
+    salida.write(reinterpret_cast<const char *>(&seq), 8);     // AVISA
+    salida.write(reinterpret_cast<const char *>(&ip), 4);      // CALLA
+}
+
+// El reinterpret_cast se atraviesa también con las funciones de C.
+void bug_read_con_reinterpret_cast(int sd) {
+    uint32_t ip = 0;
+    (void)read(sd, reinterpret_cast<char *>(&ip), 32);         // AVISA
 }
 
 int main() {
