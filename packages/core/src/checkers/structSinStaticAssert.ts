@@ -1,8 +1,10 @@
 import Parser from "web-tree-sitter";
 import { ES_COMPLETA } from "./funcionesDeES";
-import { accionDe, estructurasEnLlamadas, tamanosAfirmados, tiposDeEstructura } from "./estructurasEnLlamadas";
+import { estructurasEnLlamadas, tamanosAfirmados, tiposDeEstructura } from "./estructurasEnLlamadas";
+import { Sentido } from "./funcionesDeES";
 
-// Regla: memcpy/read/write/... con una estructura entera de un tipo
+// Regla: memcpy/read/write/..., o el read/readsome/write de un flujo de C++,
+// con una estructura entera de un tipo
 // definido en el fichero, sin campos std::string, std::vector ni punteros
 // (esas no se pueden enviar enteras y las avisa struct-con-contenedor-
 // direccion, cuyo consejo es el que sirve), SIN que exista en el fichero un
@@ -50,31 +52,36 @@ export function findStructSinStaticAssertIssues(
   );
   if (tipos.size === 0) return findings;
 
-  const verbo = (funcion: string, plural: boolean) => `se ${accionDe(funcion)}${plural ? "n" : ""}`;
-  const imperativo = (funcion: string) => {
-    const a = accionDe(funcion);
-    return a[0].toUpperCase() + a.slice(1);
+  // El verbo no depende de la llamada: un write() puede ir a un socket, a una
+  // tubería o a un fichero, y la herramienta no sabe a cuál.
+  const verbo = (sentido: Sentido, plural: boolean) => {
+    const n = plural ? "n" : "";
+    return sentido === "copia" ? `se copia${n}`
+      : sentido === "lee" ? `se recibe${n} o se lee${n}`
+        : `se envía${n} o se escribe${n}`;
   };
-  const finDeMensaje = (type: string, funcion: string, plural: boolean) =>
+  const imperativo = (sentido: Sentido) =>
+    sentido === "copia" ? "Copia" : sentido === "lee" ? "Recibe o lee" : "Envía o escribe";
+  const finDeMensaje = (type: string, sentido: Sentido, plural: boolean) =>
     `El compilador puede meter bytes de relleno entre ` +
     `${plural ? `los campos de ${type}` : "sus campos"}, así que sizeof(${type}) puede no ` +
-    `coincidir con los N bytes que ocupa el mensaje en la red. ${imperativo(funcion)} los ` +
+    `coincidir con los N bytes que debe ocupar el mensaje. ${imperativo(sentido)} los ` +
     `campos uno a uno, o añade static_assert(sizeof(${type}) == N) tras la definición de ` +
     `${type}, que hace que el programa no compile si su tamaño no es exactamente N bytes.`;
 
-  for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS)) {
+  for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS, true)) {
     const t = e.nombreDelTipo;
-    const f = e.funcion;
+    const s = e.sentido;
     const message =
       e.forma === "direccion" || e.forma === "elemento"
-        ? `&${e.expresion} es un ${t} y ${verbo(f, false)} entero con ${f}(). ` +
-          finDeMensaje(t, f, false)
+        ? `&${e.expresion} es un ${t} y ${verbo(s, false)} entero con ${e.nombre}. ` +
+          finDeMensaje(t, s, false)
         : e.forma === "array"
-          ? `${e.expresion} apunta a estructuras ${t} que ${verbo(f, true)} enteras con ${f}(). ` +
-            finDeMensaje(t, f, true)
+          ? `${e.expresion} apunta a estructuras ${t} que ${verbo(s, true)} enteras con ${e.nombre}. ` +
+            finDeMensaje(t, s, true)
           : // Un puntero puede apuntar a una sola estructura o al principio de varias.
-            `${e.expresion} apunta a una o varias estructuras ${t} que ${verbo(f, true)} enteras con ` +
-            `${f}(). ` + finDeMensaje(t, f, true);
+            `${e.expresion} apunta a una o varias estructuras ${t} que ${verbo(s, true)} enteras con ` +
+            `${e.nombre}. ` + finDeMensaje(t, s, true);
     findings.push({ startIndex: e.argumento.startIndex, endIndex: e.argumento.endIndex, message });
   }
 

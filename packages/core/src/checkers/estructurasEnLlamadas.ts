@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente } from "./scopeResolution";
-import { LECTURAS } from "./funcionesDeES";
+import { LECTURAS, papelesDeLlamada, Sentido } from "./funcionesDeES";
 import { elementoDeContenedor } from "./tipoDeExpresion";
 
 // Helper COMPARTIDO (no es una regla): encontrar las estructuras de tipos
@@ -182,14 +182,21 @@ export interface EstructuraEnLlamada {
   tipo: TipoDeEstructura;
   /** Nombre de la función llamada, sin espacio de nombres. */
   funcion: string;
+  /** Cómo se cita la llamada en un aviso: `write()`, `salida.write()`. */
+  nombre: string;
+  /** Si la llamada lee, escribe o copia los bytes. */
+  sentido: Sentido;
 }
 
 /** Todas las estructuras de los tipos de `tipos` que se pasan enteras a una
- * llamada a alguna de las funciones de `funciones`. */
+ * llamada a alguna de las funciones de `funciones`, o, con `conMetodos`, a los
+ * métodos binarios de un flujo de C++ (read, readsome y write; ver
+ * papelesDeLlamada() en funcionesDeES.ts). */
 export function estructurasEnLlamadas(
   root: Parser.SyntaxNode,
   tipos: Map<string, TipoDeEstructura>,
-  funciones: readonly string[]
+  funciones: readonly string[],
+  conMetodos = false
 ): EstructuraEnLlamada[] {
   const out: EstructuraEnLlamada[] = [];
   if (tipos.size === 0) return out;
@@ -209,8 +216,13 @@ export function estructurasEnLlamadas(
   function walk(n: Parser.SyntaxNode) {
     if (n.type === "call_expression") {
       const func = n.childForFieldName("function");
-      const funcion = func?.text.replace(/^.*::/, "");
-      if (funcion && funciones.includes(funcion)) {
+      const papeles = papelesDeLlamada(n);
+      const metodo = conMetodos && papeles?.esMetodo ? papeles : null;
+      const funcion = metodo ? metodo.funcion : func?.text.replace(/^.*::/, "");
+      if (funcion && (metodo || funciones.includes(funcion))) {
+        const nombre = metodo ? metodo.nombre : `${funcion}()`;
+        const sentido: Sentido =
+          papeles?.sentido ?? (funcion === "memcpy" ? "copia" : LECTURAS.includes(funcion) ? "lee" : "escribe");
         for (const arg of n.childForFieldName("arguments")?.namedChildren ?? []) {
           const e = quitarCasts(arg);
           let hallada: { expresion: string; forma: FormaDePaso; nombreDelTipo: string } | null = null;
@@ -241,7 +253,9 @@ export function estructurasEnLlamadas(
             }
           }
 
-          if (hallada) out.push({ argumento: arg, ...hallada, tipo: tipos.get(hallada.nombreDelTipo)!, funcion });
+          if (hallada) {
+            out.push({ argumento: arg, ...hallada, tipo: tipos.get(hallada.nombreDelTipo)!, funcion, nombre, sentido });
+          }
         }
       }
     }

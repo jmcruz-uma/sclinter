@@ -1,6 +1,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <unistd.h>
 #include <vector>
 
@@ -208,4 +209,27 @@ struct struct_mensaje { uint8_t tipo; uint16_t longitud; };
 void array_de_tipo_que_empieza_por_struct(int sd) {
     std::array<struct_mensaje, 3> mensajes{};
     (void)write_n(sd, mensajes.data(), sizeof(mensajes));
+}
+
+// --- Los métodos binarios de los flujos de C++ (read, readsome, write)
+// también envían o reciben la estructura entera. DEBEN avisar. ---
+void bug_estructura_con_flujos(std::ofstream &salida, std::ifstream &entrada) {
+    PDU pdu{};
+    std::vector<PDU> varias(4);
+    salida.write(reinterpret_cast<const char *>(&pdu), sizeof(pdu));                 // AVISA
+    entrada.read(reinterpret_cast<char *>(&pdu), sizeof(pdu));                       // AVISA
+    salida.write(reinterpret_cast<const char *>(varias.data()), varias.size() * sizeof(PDU)); // AVISA
+}
+
+// --- NO deben avisar: estructura con su static_assert, y un método write de
+// otra clase con tres argumentos. ---
+struct Canal {
+    void write(int fd, const void *datos, size_t n) { (void)fd; (void)datos; (void)n; }
+};
+
+void bien_estructura_con_flujos(std::ofstream &salida, Canal &c, int fd) {
+    PDU_verificado v{};
+    PDU pdu{};
+    salida.write(reinterpret_cast<const char *>(&v), sizeof(v));
+    c.write(fd, &pdu, sizeof(pdu));
 }
