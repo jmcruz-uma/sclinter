@@ -337,7 +337,17 @@ function readBufferNames(functionNode: Parser.SyntaxNode): Set<string> {
 }
 
 type Byteorder = "host" | "network" | "unknown";
-type Orden = { order: Byteorder; swaps: number };
+/** `suma`: el valor no es el que se convirtió, sino una cuenta en la que
+ * interviene (`total = 8 + tam`). `union`: el valor depende de si una función
+ * propia lo tocó o no, y la cuenta de conversiones es la del camino que menos
+ * hace (`previo` antes de la llamada, `dentro` si la función lo tocó). Las
+ * dos solo sirven para elegir el texto del aviso: no cambian el veredicto. */
+type Orden = {
+  order: Byteorder;
+  swaps: number;
+  suma?: boolean;
+  union?: { funcion: string; previo: number; dentro: number };
+};
 const HOST0: Orden = { order: "host", swaps: 0 };
 const UNKNOWN0: Orden = { order: "unknown", swaps: 0 };
 function toggle(o: Byteorder): Byteorder {
@@ -1054,7 +1064,11 @@ function analyze(
       const previo = analyze(fn, name, m.pos, ctx, depth + 1);
       if (previo.order !== r.orden.order) return UNKNOWN0;
       // Conversiones garantizadas: las del camino que menos haga.
-      return { order: previo.order, swaps: Math.min(previo.swaps, r.orden.swaps) };
+      return {
+        ...previo,
+        swaps: Math.min(previo.swaps, r.orden.swaps),
+        union: { funcion: m.callee, previo: previo.swaps, dentro: r.orden.swaps },
+      };
     }
     if (r.kind === "relativo") {
       // El callee alternó el orden del valor ENTRANTE: hay que saber en qué
@@ -1062,7 +1076,7 @@ function analyze(
       const previo = analyze(fn, name, m.pos, ctx, depth + 1);
       let order = previo.order;
       for (let i = 0; i < r.swaps; i++) order = toggle(order);
-      return { order, swaps: previo.swaps + r.swaps };
+      return { ...previo, order, swaps: previo.swaps + r.swaps };
     }
     return UNKNOWN0;
   }
@@ -1089,7 +1103,7 @@ function analyzeExpr(
   const swapArg = isSwapCall(e);
   if (swapArg) {
     const r = analyzeExpr(fn, swapArg, index, ctx, depth + 1);
-    return { order: toggle(r.order), swaps: r.swaps + 1 };
+    return { ...r, order: toggle(r.order), swaps: r.swaps + 1 };
   }
   if (e.type === "identifier") return analyze(fn, e.text, index, ctx, depth + 1);
   // Acceso a un campo/elemento (`mensaje.num`, `mensaje.textos[i].lon`).
@@ -1125,7 +1139,7 @@ function analyzeExpr(
   if (operandos.length > 1) {
     for (const op of operandos) {
       const o = analyzeExpr(fn, op, index, ctx, depth + 1);
-      if (o.order === "network" && o.swaps >= 1) return o;
+      if (o.order === "network" && o.swaps >= 1) return { ...o, suma: true };
     }
   }
   // strlen(...), .size(), literales, argc, aritmética local... → orden de host, 0 conversiones.
@@ -1214,6 +1228,57 @@ function construccionSinUso(tipo: Parser.SyntaxNode | null): boolean {
   return /^(std::)?(u?int(8|16|32|64)_t|size_t|ssize_t|socklen_t|auto)$/.test(t) || /(^|::)j?thread$/.test(t);
 }
 
+const CONVERSIONES = "conversiones de orden de bytes (htons, ntohs, htonl, ntohl o std::byteswap)";
+
+/** El porqué del aviso, a continuación de «…, pero ». No afirma el formato del
+ * dato, que solo lo dice el enunciado: cuenta las conversiones que se ven en
+ * el código. Como un valor calculado en el programa empieza en orden de host y
+ * uno recibido o leído empieza en orden de red, y la regla solo avisa en orden
+ * de red, la paridad de la cuenta dice cuál de los dos es: impar, calculado en
+ * el programa; par, recibido o leído. */
+function explicacionDelOrden(o: Orden): string {
+  if (o.union) {
+    const f = `${o.union.funcion}()`;
+    // El caso para el que existe el análisis entre funciones: la función lee
+    // el dato y lo convierte una vez, y aquí se convierte otra vez un valor
+    // que, si la función no lo tocó, se calculó en el programa.
+    if (!o.suma && o.union.previo === 0 && o.union.dentro === 1 && o.swaps === 1) {
+      return (
+        `depende de lo que haya hecho ${f}. Si la función lo recibió o lo leyó y lo convirtió, aquí ` +
+        `se ha vuelto a convertir y las dos conversiones se anulan entre sí. Si no lo tocó, aquí se ha ` +
+        `convertido una vez un valor calculado en el programa. En los dos casos, su valor ya no es el ` +
+        `que debería.`
+      );
+    }
+    return (
+      `${o.suma ? "se calcula con un valor que " : ""}depende de lo que haya hecho ${f}, que puede ` +
+      `modificarlo y dejarlo ya convertido. Por cualquiera de los dos caminos, contando las ${CONVERSIONES} ` +
+      `que lleva, su valor ya no es el que debería.`
+    );
+  }
+  if (o.swaps % 2 === 1) {
+    return o.suma
+      ? `se calcula con un valor al que se le ha aplicado un número impar de ${CONVERSIONES}. Los bytes ` +
+          `de ese valor están en orden inverso al original (quizá para enviarlos o escribirlos en un canal ` +
+          `o en un fichero), así que el resultado de la cuenta ya no es el mismo que con el valor de antes ` +
+          `de convertirlo.`
+      : `a su valor se le ha aplicado un número impar de ${CONVERSIONES}. Sus bytes están ahora en orden ` +
+          `inverso al original (quizá para enviarlos o escribirlos en un canal o en un fichero), y su valor ` +
+          `ya no es el mismo que al principio.`;
+  }
+  // La segunda conversión no tiene por qué sobrar: lo habitual es que se
+  // hiciera para reenviar el dato, y que el error sea usar después esa copia.
+  // Por eso el texto solo cuenta lo que ha pasado con los bytes.
+  return o.suma
+    ? `se calcula con un valor al que, desde que se recibió o se leyó, se le ha aplicado un número par de ` +
+        `${CONVERSIONES}, y se anulan entre sí. Los bytes de ese valor vuelven a estar como llegaron (quizá ` +
+        `para reenviarlos o escribirlos en un canal o en un fichero), así que el resultado de la cuenta ya no ` +
+        `es el mismo que con el valor que dio la primera conversión.`
+    : `desde que se recibió o se leyó se le ha aplicado un número par de ${CONVERSIONES}, y se anulan entre ` +
+        `sí. Sus bytes vuelven a estar como llegaron (quizá para reenviarlos o escribirlos en un canal o en un ` +
+        `fichero), así que su valor ya no es el que dio la primera conversión.`;
+}
+
 function flagIfNetwork(
   fn: Parser.SyntaxNode,
   ctx: Ctx,
@@ -1232,7 +1297,8 @@ function flagIfNetwork(
   // El nodo del uso viaja en el contexto para poder descartar mutaciones
   // que estén en una rama mutuamente excluyente con él.
   const chk: Ctx = { ...ctx, useNode: objetivo };
-  const { order, swaps } = analyze(fn, objetivo.text, objetivo.startIndex, chk, 0);
+  const orden = analyze(fn, objetivo.text, objetivo.startIndex, chk, 0);
+  const { order, swaps } = orden;
   // Solo se avisa si en el punto de uso el valor está en orden de RED y llegó
   // ahí por AL MENOS UNA conversión. Ese `swaps >= 1` es la pieza que sostiene
   // toda la regla, y la razón no es la que estuvo escrita aquí mucho tiempo
@@ -1245,11 +1311,10 @@ function flagIfNetwork(
       endIndex: objetivo.endIndex,
       message:
         (propia
-          ? `${objetivo.text} es un argumento de ${propia.funcion}(), que lo usa como valor en la ` +
-            `línea ${propia.linea}, pero en ese momento está en orden de red `
-          : `${objetivo.text} se usa aquí ${contexto}, pero en este punto está en orden de red `) +
-        `(big-endian), no en orden de host: revisa las conversiones de orden de bytes ` +
-        `(htons/ntohs/htonl/ntohl/std::byteswap) aplicadas antes de usarlo localmente.`,
+          ? `${objetivo.text} es un argumento de ${propia.funcion}(), que lo usa como valor en la línea ${propia.linea}`
+          : `${objetivo.text} se usa aquí ${contexto}`) +
+        ", pero " +
+        explicacionDelOrden(orden),
     });
   }
 }
