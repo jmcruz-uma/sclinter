@@ -16,8 +16,12 @@ import {
 // desplazamiento dentro de un buffer (.data() + X o array[X]), o en
 // CUALQUIER comparación (==, !=, <, <=, >, >=) — lo que cubre de una
 // sola pasada los límites de for/while/do-while, las condiciones de if,
-// y comparaciones sueltas — después de un número IMPAR de conversiones
-// con htons/ntohs/htonl/ntohl/std::byteswap.
+// y comparaciones sueltas — o como valor de un switch (que lo compara con
+// cada case), después de un número IMPAR de conversiones con
+// htons/ntohs/htonl/ntohl/std::byteswap. El tamaño se busca también en los
+// métodos de los flujos de C++ (`f.write(buf, n)`, `g.read(buf, n)`), donde
+// va en la segunda posición; escribir un valor en binario con `put` no es
+// usarlo, como no lo es enviarlo.
 //
 // El razonamiento (validado con el profesor): estas conversiones son
 // involuciones — aplicarlas dos veces devuelve el valor original. Por
@@ -217,6 +221,25 @@ const PAPELES_DE_ARGUMENTO: Record<string, { buffer: number[]; tamano: number }>
   // `read_N`...) no haya que repetirlas aquí.
   ...Object.fromEntries(ES_COMPLETA.map((f) => [f, { buffer: [1], tamano: 2 }])),
 };
+
+/** Los métodos de los flujos de C++ (`std::ifstream`, `std::ofstream`…) que
+ * reciben un búfer y un tamaño: el búfer va en la posición 0 y el tamaño en
+ * la 1, como en `f.write(buf, n)` o `g.read(buf, n)`. */
+const METODOS_CON_BUFER = ["read", "readsome", "write", "get", "getline"];
+
+/** El papel de cada argumento de una llamada, y el nombre con el que se
+ * nombra en el aviso: el de la tabla si es una función de C o de E/S, o el de
+ * un método con búfer y tamaño. */
+function papelesDe(llamada: Parser.SyntaxNode): { nombre: string; buffer: number[]; tamano: number } | null {
+  const f = llamada.childForFieldName("function");
+  if (f?.type === "field_expression") {
+    const metodo = f.childForFieldName("field")?.text ?? "";
+    return METODOS_CON_BUFER.includes(metodo) ? { nombre: metodo, buffer: [0], tamano: 1 } : null;
+  }
+  const b = bare(f);
+  const p = b ? PAPELES_DE_ARGUMENTO[b] : undefined;
+  return p && b ? { nombre: b, ...p } : null;
+}
 
 /** Operandos de una cadena aditiva, en orden textual: `a+b-c` -> [a,b,c].
  * La gramática asocia por la izquierda (comprobado), así que `a+b-c` es
@@ -543,12 +566,8 @@ function efectoDeExpr(
   depth: number
 ): Resumen {
   if (depth > 40) return { kind: "desconocido" };
-  let e = expr;
-  while (e.type === "parenthesized_expression" || e.type === "cast_expression") {
-    const sig = e.childForFieldName("value") ?? e.namedChildren[e.namedChildren.length - 1];
-    if (!sig) break;
-    e = sig;
-  }
+  // Un cast, de C o de C++ (`static_cast<int>(x)`), no cambia el orden.
+  const e = desenvuelveConversion(expr);
   const swapArg = isSwapCall(e);
   if (swapArg) {
     const r = efectoDeExpr(calleeFn, swapArg, index, ctx, param, depth + 1);
@@ -1053,11 +1072,8 @@ function analyzeExpr(
   depth: number
 ): Orden {
   if (depth > 40) return HOST0;
-  let e = expr;
-  while (e.type === "parenthesized_expression" || e.type === "cast_expression") {
-    e = e.childForFieldName("value") ?? e.namedChildren[e.namedChildren.length - 1] ?? e;
-    if (!e) return HOST0;
-  }
+  // Un cast, de C o de C++ (`static_cast<int>(x)`), no cambia el orden.
+  const e = desenvuelveConversion(expr);
   const swapArg = isSwapCall(e);
   if (swapArg) {
     const r = analyzeExpr(fn, swapArg, index, ctx, depth + 1);
@@ -1148,6 +1164,8 @@ const ARGUMENTOS_QUE_NO_SON_USO = new Set([
   "push_back", "emplace_back", "push_front", "emplace_front", "insert", "emplace", "push",
   "static_cast", "reinterpret_cast", "const_cast", "dynamic_cast", "bit_cast", "move", "forward",
   "memccpy",
+  // Escritura binaria de un byte en un flujo (`f.put(c)`): como enviarlo.
+  "put",
 ]);
 
 /** Operadores cuyo resultado deja de tener sentido si un operando está en
@@ -1193,11 +1211,11 @@ function flagIfNetwork(
   propia?: { funcion: string; linea: number }
 ) {
   // Paréntesis y casts alrededor del uso no cambian el valor: `(size_t)tam`
-  // es tan sospechoso como `tam`. Se señala el identificador de dentro, que es
+  // y `static_cast<size_t>(tam)` son tan sospechosos como `tam`. Se señala el identificador de dentro, que es
   // de lo que habla el mensaje. Un `type_identifier` es un argumento de un
   // constructor que tree-sitter ha leído como tipo (ver
   // `esArgumentoLeidoComoTipo`).
-  const objetivo = desenvuelve(target);
+  const objetivo = desenvuelveConversion(target);
   if (objetivo.type !== "identifier" && objetivo.type !== "type_identifier") return;
   // El nodo del uso viaja en el contexto para poder descartar mutaciones
   // que estén en una rama mutuamente excluyente con él.
@@ -1263,12 +1281,11 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
     // ocupa lo dice la MISMA tabla que usa el punto 4, así que las dos
     // comprobaciones no pueden discrepar sobre qué es un tamaño.
     if (n.type === "call_expression") {
-      const b = bare(n.childForFieldName("function"));
-      const p = b ? PAPELES_DE_ARGUMENTO[b] : undefined;
+      const p = papelesDe(n);
       if (p) {
         const args = n.childForFieldName("arguments");
         const sizeArg = args?.namedChildren[p.tamano];
-        if (sizeArg) flagIfNetwork(fn, ctx, sizeArg, findings, `como tamaño de ${b}()`);
+        if (sizeArg) flagIfNetwork(fn, ctx, sizeArg, findings, `como tamaño de ${p.nombre}()`);
       }
     }
     // 2) cualquier comparación — cubre for/while/do-while/if y comparaciones
@@ -1284,6 +1301,16 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
           for (const operando of operandosDeLaCuenta(nodo)) {
             flagIfNetwork(fn, ctx, operando, findings, "en una comparación");
           }
+        }
+      }
+    }
+    // 2b) el valor de un switch, que se compara con cada `case`.
+    if (n.type === "switch_statement") {
+      const cond = n.childForFieldName("condition");
+      const valor = cond?.type === "condition_clause" ? cond.childForFieldName("value") ?? cond.namedChildren[0] : cond;
+      if (valor) {
+        for (const operando of operandosDeLaCuenta(valor)) {
+          flagIfNetwork(fn, ctx, operando, findings, "en un switch, que lo compara con cada case");
         }
       }
     }
@@ -1316,8 +1343,8 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
     //  identificador suelto ya lo cubre el punto 1 con esa misma tabla, y así
     //  no se avisa dos veces de lo mismo.
     if (n.type === "call_expression") {
-      const papeles = bare(n.childForFieldName("function"));
-      const p = papeles ? PAPELES_DE_ARGUMENTO[papeles] : undefined;
+      const p = papelesDe(n);
+      const papeles = p?.nombre;
       if (p) {
         const args = n.childForFieldName("arguments")?.namedChildren ?? [];
         for (const pos of p.buffer) {
@@ -1361,7 +1388,7 @@ function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
     // dentro: solo cuenta si ella usa el parámetro (ver `usoDelParametro`).
     if (n.type === "call_expression") {
       const nombre = nombreDeLaLlamada(n.childForFieldName("function"));
-      if (nombre && !(nombre in PAPELES_DE_ARGUMENTO) && !SWAP_FUNCS.includes(nombre) && !ARGUMENTOS_QUE_NO_SON_USO.has(nombre)) {
+      if (nombre && !papelesDe(n) && !SWAP_FUNCS.includes(nombre) && !ARGUMENTOS_QUE_NO_SON_USO.has(nombre)) {
         const def = ctx.funcs.get(nombre);
         (n.childForFieldName("arguments")?.namedChildren ?? []).forEach((a, i) => {
           let propia: { funcion: string; linea: number } | undefined;

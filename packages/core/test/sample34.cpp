@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <bit>
 #include <iostream>
 #include <string>
@@ -426,4 +427,39 @@ void bit_a_bit(uint16_t valor, uint16_t otro) {
     uint16_t d = htons(otro);
     d |= 0x8000;                        // AVISA
     (void)control; (void)bajo;
+}
+
+// --- switch: el valor se compara con cada case ---
+
+void switch_sobre_valor_en_red(uint16_t valor) {
+    uint16_t tipo = htons(valor);
+    switch (tipo) {                     // AVISA
+        case 1: break;
+        default: break;
+    }
+    switch (ntohs(tipo)) {              // no avisa: se convierte antes
+        case 1: break;
+        default: break;
+    }
+}
+
+// --- Flujos de C++: escribir en binario es como enviar; el tamaño, no ---
+
+void flujos(std::ofstream &f, std::ifstream &g, uint16_t valor, char *buf) {
+    uint16_t red = htons(valor);
+    f.write(reinterpret_cast<const char *>(&red), sizeof(red)); // no avisa
+    f.put(static_cast<char>(red));      // no avisa: escritura binaria
+    f.write(buf, red);                  // AVISA: tamaño de write()
+    g.read(buf, red);                   // AVISA: tamaño de read()
+}
+
+// --- Un static_cast no cambia el valor, igual que un cast de C ---
+
+void usa_entero(int v);
+void conversion_de_cxx(uint16_t valor) {
+    uint16_t red = htons(valor);
+    usa_entero(static_cast<int>(red));  // AVISA
+    usa_entero((int)red);               // AVISA
+    int copia = static_cast<int>(red);  // la copia sigue en orden de red
+    usa_entero(copia);                  // AVISA
 }
