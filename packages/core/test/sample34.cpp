@@ -463,3 +463,33 @@ void conversion_de_cxx(uint16_t valor) {
     int copia = static_cast<int>(red);  // la copia sigue en orden de red
     usa_entero(copia);                  // AVISA
 }
+
+// Un valor leído de un flujo viene de fuera del programa, igual que uno leído
+// con read() o recv(): su formato lo fija el enunciado. Convertirlo una vez es
+// lo que el estudiante declara necesario, y la regla no tiene con qué
+// contradecirlo. CALLA.
+void bien_lectura_de_flujo(std::ifstream &g, char *buffer) {
+    uint16_t num;
+    g.read(reinterpret_cast<char *>(&num), sizeof num);
+    num = ntohs(num);
+    for (uint16_t i = 0; i < num; i++) buffer[i] = 0;
+}
+
+// Control del anterior: el mismo valor convertido dos veces, que se anulan
+// entre sí. AVISA en la comparación del bucle.
+void mal_lectura_de_flujo_dos_conversiones(std::ifstream &g, char *buffer) {
+    uint16_t num;
+    g.read(reinterpret_cast<char *>(&num), sizeof num);
+    num = ntohs(num);
+    num = ntohs(num);
+    for (uint16_t i = 0; i < num; i++) buffer[i] = 0;
+}
+
+// Un cast alrededor del búfer de read() no cambia de dónde viene el dato.
+// CALLA.
+void bien_lectura_con_cast(int fd) {
+    uint16_t lon;
+    (void)read(fd, (char *)&lon, sizeof lon);
+    lon = ntohs(lon);
+    std::vector<char> almacen(lon);
+}

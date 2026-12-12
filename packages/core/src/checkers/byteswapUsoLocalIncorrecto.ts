@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
-import { LECTURAS, ES_COMPLETA } from "./funcionesDeES";
+import { ES_COMPLETA, papelesDeLlamada } from "./funcionesDeES";
+import { quitarCasts } from "./estructurasEnLlamadas";
 import { contiene, ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
 import { esArgumentoLeidoComoTipo, textoDelTipo } from "./scopeResolution";
 import {
@@ -10,8 +11,9 @@ import {
   desenvuelveConversion,
 } from "./punterosAlBufer";
 
-// Regla: una variable que NUNCA fue destino de read/read_n/recv/recvfrom
-// (es decir, nació en orden de host, no llegó de la red) se usa como
+// Regla: una variable que NUNCA fue destino de una lectura (read, read_n,
+// recv, recvfrom... o el read/readsome de un flujo de C++), es decir, que
+// nació en orden de host dentro del programa, se usa como
 // tamaño de memcpy/read_n/write_n, en un incremento de offset (+=), como
 // desplazamiento dentro de un buffer (.data() + X o array[X]), o en
 // CUALQUIER comparación (==, !=, <, <=, >, >=) — lo que cubre de una
@@ -31,7 +33,7 @@ import {
 // uso: impar = todavía en orden de red, par (incluido cero) = ya está
 // en orden de host, listo para uso local.
 //
-// Las variables que SÍ fueron destino de read/recv se excluyen del todo
+// Las variables que SÍ fueron destino de una lectura se excluyen del todo
 // — para ellas, un número impar de conversiones antes de usarlas
 // localmente es exactamente lo correcto, no un error.
 //
@@ -199,7 +201,19 @@ const SWAP_FUNCS = ["htons", "ntohs", "htonl", "ntohl", "byteswap"];
  * `mempcpy-extension-gnu` la prohíbe por normativa. Reconocerla es lo que
  * evita acusar de un error de orden de bytes a quien lo tiene bien. */
 const EXTRACT_FUNCS = ["memcpy", "mempcpy"];
-const READ_FUNCS = LECTURAS;
+
+/** El búfer en el que deja los datos una lectura, sin los casts que lo
+ * envuelvan: el 2.º argumento de `read`, `recv` y demás funciones de C, o el
+ * 1.º de los métodos `read` y `readsome` de un flujo de C++, que suele ir
+ * dentro de un `reinterpret_cast<char *>(&x)`. Da igual de dónde se lea (un
+ * socket, una FIFO o un fichero): el formato de esos bytes lo fija el
+ * enunciado, y lo único que la regla necesita saber es que el valor viene de
+ * fuera del programa. Las conversiones que el estudiante le aplique después
+ * son las que declaran que ese formato no es el de la máquina. */
+function destinoDeLectura(llamada: Parser.SyntaxNode): Parser.SyntaxNode | null {
+  const p = papelesDeLlamada(llamada);
+  return p?.sentido === "lee" && p.destino ? quitarCasts(p.destino) : null;
+}
 const COMPARISON_OPS = ["==", "!=", "<", "<=", ">", ">="];
 
 /** Para las funciones cuya firma conocemos, qué papel juega cada posición de
@@ -299,20 +313,20 @@ function identOf(node: Parser.SyntaxNode): string | null {
   return null;
 }
 
-/** Nombres de contenedores/variables que en algún punto son destino
- * (2º argumento) de una lectura de red. Semilla del "origen de red":
+/** Nombres de contenedores/variables que en algún punto son destino de una
+ * lectura (ver `destinoDeLectura`). Semilla del "origen de red":
  * cubre lectura directa (`&x`), buffer de contenedor (`buf.data()`) y
  * lectura sobre un campo de struct (`&mensaje.num` → "mensaje"). Incluye
- * el helper `readn` además de read/read_n/recv/recvfrom, porque el
- * objetivo es rastrear el origen del dato, no penalizar el nombre. */
+ * el helper `readn` además de read/read_n/recv/recvfrom, y los métodos de
+ * lectura de los flujos, porque el objetivo es rastrear el origen del dato,
+ * no penalizar el nombre. */
 function readBufferNames(functionNode: Parser.SyntaxNode): Set<string> {
   const names = new Set<string>();
   function walk(n: Parser.SyntaxNode) {
     if (n.type === "call_expression") {
-      const b = bare(n.childForFieldName("function"));
-      if (b && READ_FUNCS.includes(b)) {
-        const buf = n.childForFieldName("arguments")?.namedChildren[1];
-        const name = buf ? bufferBaseName(buf) : null;
+      const buf = destinoDeLectura(n);
+      if (buf) {
+        const name = bufferBaseName(buf);
         if (name) names.add(name);
       }
     }
@@ -948,10 +962,8 @@ function collectMutations(
     if (n.type === "call_expression") {
       const b = bare(n.childForFieldName("function"));
       const args = n.childForFieldName("arguments");
-      if (b && READ_FUNCS.includes(b)) {
-        const buf = args?.namedChildren[1];
-        if (buf && identOf(buf) === name) consider({ kind: "read", node: n, pos: n.startIndex, cover: n });
-      }
+      const buf = destinoDeLectura(n);
+      if (buf && identOf(buf) === name) consider({ kind: "read", node: n, pos: n.startIndex, cover: n });
       if (b && EXTRACT_FUNCS.includes(b)) {
         const dst = args?.namedChildren[0];
         if (dst && identOf(dst) === name) consider({ kind: "memcpy", node: n, pos: n.startIndex, cover: n });
