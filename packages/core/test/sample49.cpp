@@ -5,6 +5,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <array>
+#include <fstream>
 
 // sample49 — struct-con-contenedor-direccion con resolución de ÁMBITO.
 // Cuarta regla de la familia que adopta checkers/scopeResolution.ts
@@ -238,4 +239,26 @@ void bien_elementos_sin_direcciones(int fd) {
 
 int main() {
     return 0;
+}
+
+// ============================================================
+// Flujos de C++: el read(), el readsome() y el write() de un flujo con la
+// estructura entera o con varios std::string.
+// ============================================================
+
+void bug_flujos(std::ifstream &entrada, std::ofstream &salida) {
+    Pdu pdu{};
+    PduConPuntero con_puntero{};
+    std::vector<std::string> textos(3);
+    salida.write(reinterpret_cast<const char *>(&pdu), sizeof(pdu));                  // AVISA
+    entrada.read(reinterpret_cast<char *>(&con_puntero), sizeof(con_puntero));        // AVISA
+    entrada.readsome(reinterpret_cast<char *>(textos.data()), 3 * sizeof(std::string)); // AVISA
+}
+
+// CALLA: los caracteres de un solo string, y una estructura sin direcciones.
+void bien_flujos(std::ofstream &salida) {
+    std::string texto = "hola";
+    PduPlana plana{};
+    salida.write(texto.data(), texto.size());
+    salida.write(reinterpret_cast<const char *>(&plana), sizeof(plana));
 }

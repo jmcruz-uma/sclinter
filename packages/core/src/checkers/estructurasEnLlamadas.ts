@@ -189,14 +189,13 @@ export interface EstructuraEnLlamada {
 }
 
 /** Todas las estructuras de los tipos de `tipos` que se pasan enteras a una
- * llamada a alguna de las funciones de `funciones`, o, con `conMetodos`, a los
- * métodos binarios de un flujo de C++ (read, readsome y write; ver
- * papelesDeLlamada() en funcionesDeES.ts). */
+ * llamada a alguna de las funciones de `funciones` o a los métodos binarios de
+ * un flujo de C++ (read, readsome y write; ver papelesDeLlamada() en
+ * funcionesDeES.ts). */
 export function estructurasEnLlamadas(
   root: Parser.SyntaxNode,
   tipos: Map<string, TipoDeEstructura>,
-  funciones: readonly string[],
-  conMetodos = false
+  funciones: readonly string[]
 ): EstructuraEnLlamada[] {
   const out: EstructuraEnLlamada[] = [];
   if (tipos.size === 0) return out;
@@ -217,7 +216,7 @@ export function estructurasEnLlamadas(
     if (n.type === "call_expression") {
       const func = n.childForFieldName("function");
       const papeles = papelesDeLlamada(n);
-      const metodo = conMetodos && papeles?.esMetodo ? papeles : null;
+      const metodo = papeles?.esMetodo ? papeles : null;
       const funcion = metodo ? metodo.funcion : func?.text.replace(/^.*::/, "");
       if (funcion && (metodo || funciones.includes(funcion))) {
         const nombre = metodo ? metodo.nombre : `${funcion}()`;
@@ -263,12 +262,6 @@ export function estructurasEnLlamadas(
   }
   walk(root);
   return out;
-}
-
-/** Qué hace la función con los bytes: memcpy copia, las lecturas reciben y
- * las escrituras envían. */
-export function accionDe(funcion: string): "copia" | "recibe" | "envía" {
-  return funcion === "memcpy" ? "copia" : LECTURAS.includes(funcion) ? "recibe" : "envía";
 }
 
 /** Los static_assert(sizeof(Nombre) == N) de cualquier punto del fichero:

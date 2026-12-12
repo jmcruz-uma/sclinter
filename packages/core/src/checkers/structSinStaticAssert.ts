@@ -69,7 +69,7 @@ export function findStructSinStaticAssertIssues(
     `campos uno a uno, o añade static_assert(sizeof(${type}) == N) tras la definición de ` +
     `${type}, que hace que el programa no compile si su tamaño no es exactamente N bytes.`;
 
-  for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS, true)) {
+  for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS)) {
     const t = e.nombreDelTipo;
     const s = e.sentido;
     const message =
