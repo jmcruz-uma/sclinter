@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente, funcionContenedora } from "./scopeResolution";
-import { ESCRITURAS } from "./funcionesDeES";
+import { papelesDeLlamada } from "./funcionesDeES";
 import { ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
 
 // Regla: si dentro de la misma función hay dos (o más) llamadas a memcpy
@@ -314,10 +314,9 @@ function reassignedBetween(fn: Parser.SyntaxNode, name: string, fromIndex: numbe
   return found;
 }
 
-const SEND_FUNCS = ESCRITURAS;
-
-/** ¿Se pasó `name` a alguna de las funciones de envío, con posición en
- * (fromIndex, toIndex)? Cubre el patrón "rellena, envía, vuelve a rellenar"
+/** ¿Se envió o se escribió `name` (con write/write_n/send/sendto o con el
+ * write de un flujo de C++; ver papelesDeLlamada() en funcionesDeES.ts), con
+ * posición en (fromIndex, toIndex)? Cubre el patrón "rellena, envía, vuelve a rellenar"
  * — una vez enviado, reutilizar el mismo buffer para el siguiente mensaje
  * es legítimo, no una repetición sin desplazar. */
 function sentBetween(fn: Parser.SyntaxNode, name: string, fromIndex: number, toIndex: number): boolean {
@@ -328,18 +327,10 @@ function sentBetween(fn: Parser.SyntaxNode, name: string, fromIndex: number, toI
       for (const child of n.namedChildren) walk(child);
       return;
     }
-    if (n.type === "call_expression") {
-      const func = n.childForFieldName("function");
-      const bare = func?.text.replace(/^.*::/, "");
-      if (bare && SEND_FUNCS.includes(bare)) {
-        const args = n.childForFieldName("arguments");
-        for (const arg of args?.namedChildren ?? []) {
-          if (identificadorBase(arg) === name) {
-            found = true;
-            return;
-          }
-        }
-      }
+    const papeles = papelesDeLlamada(n);
+    if (papeles?.sentido === "escribe" && papeles.origen && identificadorBase(papeles.origen) === name) {
+      found = true;
+      return;
     }
     for (const child of n.namedChildren) walk(child);
   }

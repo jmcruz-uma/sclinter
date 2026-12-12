@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <array>
 #include <memory>
+#include <fstream>
 #include <unistd.h>
 
 // sample45 — memcpy-destino-repetido, tanda de correcciones 4 a 8
@@ -231,4 +232,28 @@ void dentro_de_una_rama_y_despues_del_if(std::array<uint8_t, 6> buffer, uint8_t 
 
 int main() {
     return 0;
+}
+
+// ============================================================
+// Flujos de C++: escribir el búfer con el write() de un flujo entre las dos
+// copias también permite volver a rellenarlo.
+// ============================================================
+
+// CALLA: el búfer se escribe en el fichero entre las dos copias.
+void escrito_con_flujo_entre_medias(std::ofstream &salida, const uint8_t *origen) {
+    std::array<char, 2> registro;
+    std::memcpy(registro.data(), origen, 2);
+    salida.write(registro.data(), registro.size());
+    std::memcpy(registro.data(), origen + 2, 2);
+    salida.write(registro.data(), registro.size());
+}
+
+// AVISA: lo que se escribe entre las dos copias es otro búfer.
+void escrito_con_flujo_otro_bufer(std::ofstream &salida, const uint8_t *origen) {
+    std::array<char, 2> registro;
+    std::array<char, 2> cabecera{};
+    std::memcpy(registro.data(), origen, 2);
+    salida.write(cabecera.data(), cabecera.size());
+    std::memcpy(registro.data(), origen + 2, 2);
+    salida.write(registro.data(), registro.size());
 }
