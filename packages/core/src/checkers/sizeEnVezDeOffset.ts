@@ -1,8 +1,9 @@
 import Parser from "web-tree-sitter";
-import { ESCRITURAS } from "./funcionesDeES";
+import { papelesDeLlamada } from "./funcionesDeES";
 
-// Regla: write/write_n/send/sendto usa array.size() como tamaño a
-// enviar, pero en la misma función existe una variable de offset
+// Regla: write/write_n/send/sendto, o el write de un flujo de C++ (ver
+// papelesDeLlamada() en funcionesDeES.ts), usa array.size() como tamaño a
+// enviar o escribir, pero en la misma función existe una variable de offset
 // asociada a ESE array (usada como array.data()+X, &array[X], o en una
 // asignación array[X]=...) cuyo total es NO CONSTANTE — es decir, al
 // menos uno de sus incrementos depende de algo que solo se sabe en
@@ -19,7 +20,7 @@ import { ESCRITURAS } from "./funcionesDeES";
 // sola no es prueba de nada.
 //
 // Solo cubre std::array (no std::vector) y las funciones de ENVÍO
-// (write/write_n/send/sendto) — el patrón real del catálogo es sobre
+// (write/write_n/send/sendto y el write de un flujo) — el patrón real del catálogo es sobre
 // arrays de tamaño genérico (2048) parcialmente rellenados antes de
 // enviar, no sobre recepción.
 
@@ -28,8 +29,6 @@ export interface Finding {
   endIndex: number;
   message: string;
 }
-
-const SEND_FUNCS = ESCRITURAS;
 
 /** Nombres declarados como std::array<T,N> dentro de la función. */
 function arrayVarNames(functionNode: Parser.SyntaxNode): Set<string> {
@@ -147,34 +146,30 @@ export function findSizeEnVezDeOffsetIssues(
         const offsets = offsetVarPerArray(fn, arrays);
 
         function walk(n: Parser.SyntaxNode) {
-          if (n.type === "call_expression") {
-            const func = n.childForFieldName("function");
-            const bare = func?.text.replace(/^.*::/, "");
-            if (func && bare && SEND_FUNCS.includes(bare)) {
-              const args = n.childForFieldName("arguments");
-              const sizeArg = args?.namedChildren[2];
-              // ¿es ARRAY.size()?
-              if (sizeArg?.type === "call_expression") {
-                const sizeFunc = sizeArg.childForFieldName("function");
-                if (sizeFunc?.type === "field_expression") {
-                  const obj = sizeFunc.childForFieldName("argument");
-                  const field = sizeFunc.childForFieldName("field");
-                  if (field?.text === "size" && obj?.type === "identifier" && arrays.has(obj.text)) {
-                    // De la última candidata hacia atrás, la primera con algún
-                    // incremento no constante.
-                    const offsetName = [...(offsets.get(obj.text) ?? [])]
-                      .reverse()
-                      .find((v) => hasNonConstantIncrement(fn, v));
-                    if (offsetName) {
-                      findings.push({
-                        startIndex: sizeArg.startIndex,
-                        endIndex: sizeArg.endIndex,
-                        message:
-                          `${obj.text}.size() envía el array completo, pero ${offsetName} se usó para ` +
-                          `escribir dentro de ${obj.text} con al menos un incremento que no es constante ` +
-                          `— probablemente querías enviar solo ${offsetName} bytes, no ${obj.text}.size().`,
-                      });
-                    }
+          const papeles = papelesDeLlamada(n);
+          if (papeles?.sentido === "escribe") {
+            const sizeArg = papeles.tamano;
+            // ¿es ARRAY.size()?
+            if (sizeArg?.type === "call_expression") {
+              const sizeFunc = sizeArg.childForFieldName("function");
+              if (sizeFunc?.type === "field_expression") {
+                const obj = sizeFunc.childForFieldName("argument");
+                const field = sizeFunc.childForFieldName("field");
+                if (field?.text === "size" && obj?.type === "identifier" && arrays.has(obj.text)) {
+                  // De la última candidata hacia atrás, la primera con algún
+                  // incremento no constante.
+                  const offsetName = [...(offsets.get(obj.text) ?? [])]
+                    .reverse()
+                    .find((v) => hasNonConstantIncrement(fn, v));
+                  if (offsetName) {
+                    findings.push({
+                      startIndex: sizeArg.startIndex,
+                      endIndex: sizeArg.endIndex,
+                      message:
+                        `${obj.text}.size() envía o escribe el array completo, pero ${offsetName} se usó para ` +
+                        `rellenar ${obj.text} con al menos un incremento que no es constante. ` +
+                        `Probablemente querías enviar o escribir solo ${offsetName} bytes, no ${obj.text}.size().`,
+                    });
                   }
                 }
               }

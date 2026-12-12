@@ -2,6 +2,7 @@
 #include <cstring>
 #include <unistd.h>
 #include <cstdint>
+#include <fstream>
 
 ssize_t write_n(int fd, const void* data, size_t n);
 size_t strlen(const char* s);
@@ -105,4 +106,22 @@ void bien_dos_indices_envia_el_offset(int sd, const char* texto) {
         almacen[m] = 0;
     }
     (void)write_n(sd, almacen.data(), pos);
+}
+
+// --- BUG: lo mismo, pero el array se escribe con el write() de un flujo ---
+void bug_offset_no_constante_con_flujo(std::ofstream &salida, const char* texto) {
+    std::array<char, 2048> registro;
+    size_t pos = 0;
+    memcpy(registro.data() + pos, texto, strlen(texto));
+    pos += strlen(texto);
+    salida.write(registro.data(), registro.size());
+}
+
+// --- CORRECTO: con el flujo se escribe solo hasta el offset ---
+void bien_usa_el_offset_con_flujo(std::ofstream &salida, const char* texto) {
+    std::array<char, 2048> registro;
+    size_t pos = 0;
+    memcpy(registro.data() + pos, texto, strlen(texto));
+    pos += strlen(texto);
+    salida.write(registro.data(), pos);
 }
