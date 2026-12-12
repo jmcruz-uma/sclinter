@@ -1,6 +1,6 @@
 import Parser from "web-tree-sitter";
 import { identificadorBase } from "./memcpyRepeatedDestination";
-import { LECTURAS, ESCRITURAS } from "./funcionesDeES";
+import { papelesDeLlamada } from "./funcionesDeES";
 import { hasSizingBefore } from "./ioVectorData";
 import { asignacionesQueLlegan, BUCLES, desenvuelveConversion, rutaDe } from "./punterosAlBufer";
 
@@ -23,11 +23,14 @@ import { asignacionesQueLlegan, BUCLES, desenvuelveConversion, rutaDe } from "./
 // forma correcta de construir un mensaje para enviarlo. Lo que distingue al bug
 // no es la forma de la llamada, sino el papel del buffer y el de la variable.
 //
-//  (1) El DESTINO es un buffer que se leyó de la red ANTES de este punto
-//      (read/read_n/recv/recvfrom). Sin esto quedan 351 sitios en el conjunto de pruebas:
-//      todos los memcpy de construcción de mensajes, que son correctos.
+//  (1) El DESTINO es un buffer que se recibió o se leyó ANTES de este punto
+//      (read/read_n/recv/recvfrom, o el read/readsome de un flujo de C++; ver
+//      papelesDeLlamada() en funcionesDeES.ts). Sin esto quedan 351 sitios en
+//      el conjunto de pruebas: todos los memcpy de construcción de mensajes,
+//      que son correctos.
 //
-//  (2) El DESTINO no se envía DESPUÉS (write/write_n/send/sendto). Reutilizar
+//  (2) El DESTINO no se envía ni se escribe DESPUÉS (write/write_n/send/sendto,
+//      o el write de un flujo de C++). Reutilizar
 //      el buffer recibido para montar la respuesta encima es legítimo y
 //      frecuente; si se envía luego, la escritura tenía sentido y se calla.
 //      Caso real que lo exige: un caso que lee la
@@ -119,8 +122,6 @@ export interface Finding {
 }
 
 const COPY_FUNCS = ["memcpy", "mempcpy"];
-const READ_FUNCS = LECTURAS;
-const SEND_FUNCS = ESCRITURAS;
 
 /** Nombre de función sin `std::` ni espacios. */
 function pelado(node: Parser.SyntaxNode | null): string {
@@ -209,19 +210,17 @@ function claveDeAcceso(n: Parser.SyntaxNode | null): string | null {
   return null;
 }
 
-/** Los argumentos en los que una llamada ESCRIBE: el búfer de
- * read/read_n/recv/recvfrom, el de fread, el destino de memcpy/mempcpy/memmove,
- * el de los métodos `.read()` y `.readsome()` de un flujo, y las variables de
+/** Los argumentos en los que una llamada ESCRIBE: el búfer de una lectura
+ * (read/read_n/recv/recvfrom, o los métodos `.read()` y `.readsome()` de un
+ * flujo), el de fread, el destino de memcpy/mempcpy/memmove, y las variables de
  * scanf, fscanf y sscanf. */
 function destinosQueEscribe(llamada: Parser.SyntaxNode): Parser.SyntaxNode[] {
+  const papeles = papelesDeLlamada(llamada);
+  if (papeles?.sentido === "lee") return papeles.destino ? [papeles.destino] : [];
   const func = llamada.childForFieldName("function");
   const args = llamada.childForFieldName("arguments")?.namedChildren ?? [];
-  if (func?.type === "field_expression") {
-    const metodo = func.childForFieldName("field")?.text ?? "";
-    return ["read", "readsome"].includes(metodo) && args[0] ? [args[0]] : [];
-  }
+  if (func?.type === "field_expression") return [];
   const nombre = pelado(func);
-  if (READ_FUNCS.includes(nombre)) return args.slice(1, 2);
   if (nombre === "fread" || [...COPY_FUNCS, "memmove"].includes(nombre)) return args.slice(0, 1);
   if (nombre === "scanf") return args.slice(1);
   if (nombre === "fscanf" || nombre === "sscanf") return args.slice(2);
@@ -351,22 +350,23 @@ function recogeDatos(fn: Parser.SyntaxNode): DatosDeFuncion {
     if (n.type === "call_expression") {
       const nombre = pelado(n.childForFieldName("function"));
       const args = n.childForFieldName("arguments")?.namedChildren ?? [];
-      if (READ_FUNCS.includes(nombre) && args[1]) {
-        const b = identificadorBase(args[1]);
+      const papeles = papelesDeLlamada(n);
+      if (papeles?.sentido === "lee" && papeles.destino) {
+        const b = identificadorBase(papeles.destino);
         if (b) {
           anota(lecturasDeRed, b, n.startIndex);
           anota(escrituras, b, { pos: n.startIndex, nodo: n });
         }
       }
-      if (SEND_FUNCS.includes(nombre) && args[1]) {
-        const b = identificadorBase(args[1]);
+      if (papeles?.sentido === "escribe" && papeles.origen) {
+        const b = identificadorBase(papeles.origen);
         if (b) anota(envios, b, n.startIndex);
       }
       if (COPY_FUNCS.includes(nombre) && args[0]) {
         const b = identificadorBase(args[0]);
         if (b) anota(escrituras, b, { pos: n.startIndex, nodo: n });
       }
-      if (![...READ_FUNCS, ...SEND_FUNCS, ...COPY_FUNCS].includes(nombre)) {
+      if (!papeles && !COPY_FUNCS.includes(nombre)) {
         args.forEach((a, k) => {
           const b = identificadorBase(a);
           if (b) anota(pasos, b, { pos: n.startIndex, funcion: nombre, k });
@@ -730,8 +730,8 @@ export function findMemcpyInvertidoAlExtraerIssues(
                   endIndex: fin,
                   message:
                     `Los argumentos de este memcpy() parecen invertidos: el destino es ` +
-                    `${comoSeNombra} el búfer que se acaba de leer de la red, y el origen es ` +
-                    `${escalar}. Así se escribe ${escalar} ENCIMA de los datos recibidos, ` +
+                    `${comoSeNombra} el búfer donde se acaban de recibir o leer los datos, y el origen es ` +
+                    `${escalar}. Así se escribe ${escalar} ENCIMA de los datos recibidos o leídos, ` +
                     `que se pierden; además, ${porQue}. Para extraer el campo hay que ` +
                     `copiar en el otro sentido: ${escalar} de destino y ${nombreDestino} de ` +
                     `origen.`,
@@ -755,9 +755,9 @@ export function findMemcpyInvertidoAlExtraerIssues(
                   endIndex: fin,
                   message:
                     `Los argumentos de este memcpy() parecen invertidos: el destino es ` +
-                    `${comoSeNombra} el búfer que se acaba de leer de la red, y el origen es ` +
+                    `${comoSeNombra} el búfer donde se acaban de recibir o leer los datos, y el origen es ` +
                     `${objeto.text}, que no se ha dimensionado en ningún momento, así que ` +
-                    `no hay nada que copiar de él. Se machacan los datos recibidos con ` +
+                    `no hay nada que copiar de él. Se machacan los datos recibidos o leídos con ` +
                     `memoria vacía. Para extraer el contenido hay que copiar en el otro ` +
                     `sentido, y dimensionar ${objeto.text} antes ` +
                     `(${objeto.text}.resize(n)).`,

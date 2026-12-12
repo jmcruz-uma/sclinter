@@ -425,3 +425,51 @@ void bug_lectura_antes_de_releer(int fd) {
     (void)ntohs(x);
     (void)read_n(fd, &x, sizeof(x));
 }
+
+// ---------------------------------------------------------------------------
+// Flujos de C++: el búfer también puede leerse con el read() o el readsome()
+// de un flujo, y escribirse con su write().
+// ---------------------------------------------------------------------------
+
+// AVISA: el búfer se acaba de leer de un fichero y tam se usa después.
+void bug_lectura_con_ifstream(std::ifstream &entrada) {
+    std::array<char, 4> almacen;
+    uint16_t tam = 0;
+    entrada.read(almacen.data(), almacen.size());
+    memcpy(almacen.data(), &tam, sizeof(tam));
+    (void)ntohs(tam);
+}
+
+// AVISA: lo mismo con readsome() y el búfer a través de un cast.
+void bug_lectura_con_readsome(std::ifstream &entrada) {
+    uint8_t buffer[4];
+    uint32_t valor = 0;
+    entrada.readsome(reinterpret_cast<char *>(buffer), sizeof(buffer));
+    memcpy(buffer, &valor, sizeof(valor));
+    (void)(valor * 2);
+}
+
+// CALLA: el búfer leído se reutiliza para montar lo que luego se escribe con
+// el write() de un flujo.
+void bien_reutiliza_para_escribir(std::ifstream &entrada, std::ofstream &salida) {
+    std::array<char, 4> almacen;
+    uint16_t tam = 7;
+    entrada.read(almacen.data(), almacen.size());
+    memcpy(almacen.data(), &tam, sizeof(tam));
+    salida.write(almacen.data(), almacen.size());
+    (void)ntohs(tam);
+}
+
+// CALLA: lo escribe una función propia que usa el write() de un flujo.
+void guarda(std::ofstream &f, const char *datos, size_t n) {
+    f.write(datos, n);
+}
+
+void bien_reutiliza_y_guarda(int fd, std::ofstream &salida) {
+    char buffer[4];
+    uint16_t x = 9;
+    (void)read_n(fd, buffer, 4);
+    memcpy(buffer, &x, sizeof(x));
+    guarda(salida, buffer, sizeof(buffer));
+    (void)ntohs(x);
+}
