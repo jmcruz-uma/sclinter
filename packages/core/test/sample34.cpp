@@ -1,8 +1,13 @@
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <bit>
+#include <iostream>
+#include <string>
+#include <thread>
 #include <unistd.h>
+#include <vector>
 
 uint16_t htons(uint16_t x);
 uint16_t ntohs(uint16_t x);
@@ -285,4 +290,111 @@ void bug_reasignacion_incondicional_antes_del_memcpy(int fd, char* destino, cons
         memcpy(destino, texto, m);
         p = buffer.data();
     }
+}
+
+// ---------------------------------------------------------------------------
+// Un valor en orden de red pasado a una función, a un método o a un
+// constructor, y como operando de una operación cuyo resultado se guarda.
+// ---------------------------------------------------------------------------
+
+uint32_t htonl(uint32_t x);
+
+struct PDU {
+    uint16_t longitud;
+};
+
+// --- Funciones propias: se mira lo que hacen con el parámetro ---
+
+void dimensiona(uint16_t n) {
+    std::vector<char> v;
+    v.resize(n);            // uso: el llamante recibe el aviso
+}
+
+void reenvia(uint16_t m) {
+    dimensiona(m);          // a través de otra función propia
+}
+
+// La función no usa el valor sin convertirlo, así que la llamada no avisa.
+// Dentro sí hay un aviso: la regla supone que un parámetro llega en orden de
+// host, y tras ntohs() lo da por estar en orden de red.
+void convierte_antes(uint16_t n) {
+    n = ntohs(n);
+    std::vector<char> v(n); // AVISA (dentro de la función)
+}
+
+struct direccion_ip {
+    uint32_t s_addr;
+};
+
+void guarda_en_campo(uint32_t ip, direccion_ip &a) {
+    a.s_addr = ip;          // un campo que va en orden de red: sin uso
+}
+
+void escribe_salidas(uint16_t &s) {
+    s = 7;                  // solo escribe en el parámetro: sin uso
+}
+
+const char *nivel(int v) {
+    v = v / 1000;           // uso (función que devuelve un puntero)
+    return v > 2 ? "alto" : "bajo";
+}
+
+void funciones_propias(uint16_t valor, uint32_t direccion) {
+    uint16_t x = htons(valor);
+    dimensiona(x);          // AVISA: la línea del resize
+    reenvia(x);             // AVISA: la línea de la llamada a dimensiona
+    convierte_antes(x);     // no avisa
+    uint32_t ip = htonl(direccion);
+    direccion_ip dir;
+    guarda_en_campo(ip, dir); // no avisa
+    nivel(x);               // AVISA
+    escribe_salidas(x);     // no avisa
+}
+
+// --- Funciones y métodos de la biblioteca ---
+
+void biblioteca(uint16_t valor) {
+    uint16_t n = htons(valor);
+    std::vector<char> v;
+    v.resize(n);                        // AVISA
+    v.reserve(n);                       // AVISA
+    std::string s = std::to_string(n);  // AVISA
+    printf("%u\n", n);                  // no avisa: se muestra
+    std::cout << n << std::endl;        // no avisa: se muestra
+    std::vector<uint16_t> envio;
+    envio.push_back(n);                 // no avisa: se guarda para enviarlo
+    uint16_t m = ntohs(n);              // no avisa: se convierte
+    v.resize(m);                        // no avisa: ya en orden de host
+}
+
+// --- Constructores ---
+
+void atiende(uint16_t n);
+
+void constructores(uint16_t valor) {
+    uint16_t n = htons(valor);
+    std::vector<char> a(n);             // AVISA (tree-sitter lo lee como declaración de función)
+    std::vector<char> b(n + 2);         // AVISA
+    std::string c(n, ' ');              // AVISA
+    std::vector<uint16_t> d{n};         // no avisa: un elemento
+    PDU p{n};                           // no avisa: rellena un campo
+    uint16_t copia(n);                  // no avisa: copia de un entero
+    (void)a; (void)p; (void)copia;
+    std::thread t(atiende, n);          // no avisa: se pasa a otra función
+    t.join();
+}
+
+// --- Operadores cuyo resultado se guarda ---
+
+void operadores(uint16_t valor) {
+    uint16_t n = htons(valor);
+    uint8_t alto = n >> 8;              // AVISA
+    uint8_t bajo = (n & 0xFF);          // AVISA
+    uint16_t doble = 2 * (n + 1);       // AVISA
+    uint16_t k = htons(valor);
+    k /= 10;                            // AVISA
+    std::cout << (n >> 8) << "\n";      // no avisa: no se guarda
+    uint16_t h = ntohs(n);
+    uint8_t alto_host = h >> 8;         // no avisa: orden de host
+    (void)alto; (void)bajo; (void)doble; (void)alto_host;
 }

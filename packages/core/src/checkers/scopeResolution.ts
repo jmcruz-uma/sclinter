@@ -122,3 +122,20 @@ export function declaracionVigente(
 
   return null;
 }
+
+/** ¿Es `n` un argumento que tree-sitter ha tomado por un tipo? Un objeto
+ * construido con paréntesis y argumentos que son solo nombres,
+ * `std::thread t(atender, c);` o `std::string s(buf, n);`, se lee como la
+ * declaración de una función `t` o `s` cuyos parámetros son de tipo `c`, `buf`
+ * o `n`, también dentro de otra llamada (`std::ref(c)`). Esos nombres son
+ * lecturas de la variable. */
+export function esArgumentoLeidoComoTipo(n: Parser.SyntaxNode): boolean {
+  if (n.type !== "type_identifier") return false;
+  for (let h = n, p = n.parent; p; h = p, p = p.parent) {
+    if (p.type === "function_declarator") {
+      return p.childForFieldName("parameters")?.id === h.id && p.parent?.type === "declaration";
+    }
+    if (p.type === "declaration" || p.type === "compound_statement" || p.type === "function_definition") return false;
+  }
+  return false;
+}

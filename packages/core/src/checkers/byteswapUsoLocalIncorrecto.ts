@@ -1,6 +1,7 @@
 import Parser from "web-tree-sitter";
 import { LECTURAS, ES_COMPLETA } from "./funcionesDeES";
 import { contiene, ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
+import { esArgumentoLeidoComoTipo, textoDelTipo } from "./scopeResolution";
 
 // Regla: una variable que NUNCA fue destino de read/read_n/recv/recvfrom
 // (es decir, nació en orden de host, no llegó de la red) se usa como
@@ -364,6 +365,13 @@ interface Ctx {
   /** Nodo del uso que se está evaluando, para descartar mutaciones que
    * viven en una rama mutuamente excluyente con él. */
   useNode?: Parser.SyntaxNode;
+  /** Caché de usos `nombreFuncion#posicionParametro`: el primer aviso que
+   * daría la función propia si su parámetro le llegara en orden de red, o
+   * null si no lo usa. "en-curso" marca una recursión en marcha. */
+  usos: Map<string, Finding | null | "en-curso">;
+  /** Parámetro que se supone llegado en orden de red, cuando se recorre una
+   * función propia para calcular su uso. */
+  semilla?: string;
 }
 
 /** ¿Es este parámetro una referencia NO-const (`T&` sin `const`)? Una
@@ -481,7 +489,12 @@ function mismoResumen(a: Resumen, b: Resumen): boolean {
  * OJO (comprobado sobre el árbol real): `reference_declarator` NO tiene campo
  * `declarator`; su identificador es `namedChildren[0]`. */
 function nombreParametro(fnDef: Parser.SyntaxNode, pos: number): string | null {
-  const declarator = fnDef.childForFieldName("declarator");
+  // En una función que devuelve un puntero o una referencia, el
+  // `function_declarator` está debajo de ese `*` o `&`.
+  let declarator = fnDef.childForFieldName("declarator");
+  while (declarator && (declarator.type === "pointer_declarator" || declarator.type === "reference_declarator")) {
+    declarator = declarator.childForFieldName("declarator") ?? declarator.namedChildren[0] ?? null;
+  }
   const paramList =
     declarator?.childForFieldName("parameters") ??
     declarator?.namedChildren.find((c) => c.type === "parameter_list");
@@ -1180,6 +1193,9 @@ function collectMutations(
     // Una mutación en una rama hermana del uso nunca se ejecutó con él:
     // no puede haber cambiado el valor que se está evaluando.
     if (ctx.useNode && ramasMutuamenteExcluyentes(cand.node, ctx.useNode)) return;
+    // En `v = v / 1000` el uso lee el valor de antes de la asignación que lo
+    // contiene.
+    if (ctx.useNode && cand.kind === "assign" && contiene(cand.cover, ctx.useNode)) return;
     if (cand.kind === "refpass") {
       if (resumenParametro(ctx, cand.callee, cand.argPos, 0).kind === "intacto") return;
     }
@@ -1254,6 +1270,9 @@ function analyze(
 ): Orden {
   if (depth > 40) return HOST0;
   const m = mostRecentMutation(fn, name, index, ctx);
+  // El parámetro de una función propia que se está resumiendo: llega en
+  // orden de red, convertido por el llamante.
+  if (!m && ctx.semilla === name) return { order: "network", swaps: 1 };
   if (!m) return HOST0; // parámetro / declaración con origen local / sin rastro → orden de host
   if (m.kind === "read") return { order: "network", swaps: 0 };
   if (m.kind === "refpass") {
@@ -1361,18 +1380,89 @@ function analyzeExpr(
   return HOST0;
 }
 
+/** Primer uso del parámetro `pos` dentro de la función propia `fname` si le
+ * llegara en orden de red: se recorre su cuerpo con los mismos usos que el
+ * resto de la regla, suponiendo que el parámetro llega convertido. Si la
+ * función lo convierte antes de usarlo, lo guarda en un campo o solo lo envía,
+ * no hay uso. Se calcula una vez por función y posición; en una recursión se
+ * da por no usado. */
+function usoDelParametro(ctx: Ctx, fname: string, pos: number): Finding | null {
+  const clave = `${fname}#${pos}`;
+  const c = ctx.usos.get(clave);
+  if (c !== undefined) return c === "en-curso" ? null : c;
+  const def = ctx.funcs.get(fname);
+  const nombre = def ? nombreParametro(def, pos) : null;
+  if (!def || !nombre) {
+    ctx.usos.set(clave, null);
+    return null;
+  }
+  ctx.usos.set(clave, "en-curso");
+  const hallados: Finding[] = [];
+  buscaUsos(
+    def,
+    { readBufs: readBufferNames(def), refParams: ctx.refParams, funcs: ctx.funcs, resumenes: ctx.resumenes, usos: ctx.usos, semilla: nombre },
+    hallados
+  );
+  hallados.sort((a, b) => a.startIndex - b.startIndex);
+  const r = hallados[0] ?? null;
+  ctx.usos.set(clave, r);
+  return r;
+}
+
+/** Llamadas cuyos argumentos no se usan como número, y en las que un valor en
+ * orden de red está bien:
+ *  - otras conversiones de orden de bytes, además de SWAP_FUNCS;
+ *  - mostrarlo por pantalla;
+ *  - guardarlo en un contenedor, normalmente para enviarlo después;
+ *  - los casts y std::move/std::forward, que solo transportan el valor.
+ * `memccpy` tampoco cuenta: su tercer argumento es un carácter de parada (ver
+ * EXTRACT_FUNCS). */
+const ARGUMENTOS_QUE_NO_SON_USO = new Set([
+  "bswap_16", "bswap_32", "bswap_64", "__builtin_bswap16", "__builtin_bswap32", "__builtin_bswap64",
+  "htobe16", "htobe32", "htobe64", "be16toh", "be32toh", "be64toh",
+  "printf", "fprintf", "dprintf", "sprintf", "snprintf", "puts", "print", "println", "format",
+  "push_back", "emplace_back", "push_front", "emplace_front", "insert", "emplace", "push",
+  "static_cast", "reinterpret_cast", "const_cast", "dynamic_cast", "bit_cast", "move", "forward",
+  "memccpy",
+]);
+
+/** Operadores cuyo resultado deja de tener sentido si un operando está en
+ * orden de red. La suma y la resta no están: se siguen como desplazamientos y
+ * tamaños (ver `operandosAditivos`). */
+const OPERADORES_DE_VALOR = ["*", "/", "%", "<<", ">>", "&", "|", "^"];
+
+/** Nombre de la función o del método llamado: `resize` en `v.resize(n)`,
+ * `static_cast` en `static_cast<int>(x)`, `byteswap` en `std::byteswap(x)`. */
+function nombreDeLaLlamada(f: Parser.SyntaxNode | null): string {
+  if (!f) return "";
+  if (f.type === "field_expression") return f.childForFieldName("field")?.text ?? "";
+  return f.text.replace(/\s+/g, "").replace(/<.*$/, "").replace(/^.*::/, "");
+}
+
+/** Tipos que, construidos con paréntesis, no usan el argumento como número:
+ * un entero (`uint16_t y(x)` es una copia) o un hilo, que se lo pasa a una
+ * función. */
+function construccionSinUso(tipo: Parser.SyntaxNode | null): boolean {
+  if (!tipo || tipo.type === "primitive_type" || tipo.type === "sized_type_specifier") return true;
+  const t = tipo.text.replace(/\s+/g, "");
+  return /^(std::)?(u?int(8|16|32|64)_t|size_t|ssize_t|socklen_t|auto)$/.test(t) || /(^|::)j?thread$/.test(t);
+}
+
 function flagIfNetwork(
   fn: Parser.SyntaxNode,
   ctx: Ctx,
   target: Parser.SyntaxNode,
   findings: Finding[],
-  contexto: string
+  contexto: string,
+  propia?: { funcion: string; linea: number }
 ) {
   // Paréntesis y casts alrededor del uso no cambian el valor: `(size_t)tam`
   // es tan sospechoso como `tam`. Se señala el identificador de dentro, que es
-  // de lo que habla el mensaje.
+  // de lo que habla el mensaje. Un `type_identifier` es un argumento de un
+  // constructor que tree-sitter ha leído como tipo (ver
+  // `esArgumentoLeidoComoTipo`).
   const objetivo = desenvuelve(target);
-  if (objetivo.type !== "identifier") return;
+  if (objetivo.type !== "identifier" && objetivo.type !== "type_identifier") return;
   // El nodo del uso viaja en el contexto para poder descartar mutaciones
   // que estén en una rama mutuamente excluyente con él.
   const chk: Ctx = { ...ctx, useNode: objetivo };
@@ -1388,11 +1478,193 @@ function flagIfNetwork(
       startIndex: objetivo.startIndex,
       endIndex: objetivo.endIndex,
       message:
-        `${objetivo.text} se usa aquí ${contexto}, pero en este punto está en orden de red ` +
+        (propia
+          ? `${objetivo.text} es un argumento de ${propia.funcion}(), que lo usa como valor en la ` +
+            `línea ${propia.linea}, pero en ese momento está en orden de red `
+          : `${objetivo.text} se usa aquí ${contexto}, pero en este punto está en orden de red `) +
         `(big-endian), no en orden de host: revisa las conversiones de orden de bytes ` +
         `(htons/ntohs/htonl/ntohl/std::byteswap) aplicadas antes de usarlo localmente.`,
     });
   }
+}
+
+/** Los usos de valores en orden de red dentro de la función `fn`. */
+function buscaUsos(fn: Parser.SyntaxNode, ctx: Ctx, findings: Finding[]) {
+  /** Avisa de los operandos de OPERADORES_DE_VALOR dentro de `e`, bajando por
+   * paréntesis, casts, sumas y restas, pero no dentro de llamadas, que tienen
+   * su propia comprobación. */
+  function operandosDeValor(e: Parser.SyntaxNode) {
+    const x = desenvuelve(e);
+    if (x.type !== "binary_expression") return;
+    const op = x.childForFieldName("operator")?.text ?? "";
+    for (const lado of [x.childForFieldName("left"), x.childForFieldName("right")]) {
+      if (!lado) continue;
+      if (OPERADORES_DE_VALOR.includes(op)) {
+        for (const o of operandosAditivos(lado)) flagIfNetwork(fn, ctx, o, findings, `como operando de ${op}`);
+      }
+      if (OPERADORES_DE_VALOR.includes(op) || op === "+" || op === "-") operandosDeValor(lado);
+    }
+  }
+
+  function walk(n: Parser.SyntaxNode) {
+    // 1) el argumento de tamaño, cuando es un nombre suelto. Qué posición
+    // ocupa lo dice la MISMA tabla que usa el punto 4, así que las dos
+    // comprobaciones no pueden discrepar sobre qué es un tamaño.
+    if (n.type === "call_expression") {
+      const b = bare(n.childForFieldName("function"));
+      const p = b ? PAPELES_DE_ARGUMENTO[b] : undefined;
+      if (p) {
+        const args = n.childForFieldName("arguments");
+        const sizeArg = args?.namedChildren[p.tamano];
+        if (sizeArg) flagIfNetwork(fn, ctx, sizeArg, findings, `como tamaño de ${b}()`);
+      }
+    }
+    // 2) cualquier comparación — cubre for/while/do-while/if y comparaciones
+    // sueltas. Cada lado se descompone en su cadena aditiva: el límite de un
+    // bucle escrito como `i < cap1 + cap2 + 2` es tan sospechoso como
+    // `i < cap1`, y antes se perdía por tener una suma en vez de un nombre.
+    if (n.type === "binary_expression") {
+      const op = n.childForFieldName("operator")?.text;
+      if (op && COMPARISON_OPS.includes(op)) {
+        for (const lado of ["left", "right"] as const) {
+          const nodo = n.childForFieldName(lado);
+          if (!nodo) continue;
+          for (const operando of operandosAditivos(nodo)) {
+            flagIfNetwork(fn, ctx, operando, findings, "en una comparación");
+          }
+        }
+      }
+    }
+    // 3) offset += X y offset -= X, incluido `offset += longitud + 1`.
+    // Cada operando cuenta: si uno está en orden de red, el offset se mueve
+    // mal. (Caso real del conjunto de pruebas que el informe de corrección marca como
+    // crítico y que antes se perdía por ser una suma y no un nombre.)
+    if (n.type === "assignment_expression") {
+      const op = n.childForFieldName("operator")?.text;
+      const right = n.childForFieldName("right");
+      if ((op === "+=" || op === "-=") && right) {
+        const contexto =
+          op === "+=" ? "para avanzar un offset (+=)" : "para retroceder un offset (-=)";
+        for (const operando of operandosAditivos(right)) {
+          flagIfNetwork(fn, ctx, operando, findings, contexto);
+        }
+      }
+    }
+    // 4) sumas en las posiciones de argumento cuyo papel conocemos:
+    //    - en posición de BUFFER, todo lo que se suma a la base es un
+    //      desplazamiento: `memcpy(mensaje + 2 + long1, ...)`.
+    //    - en posición de TAMAÑO, cada sumando forma parte de la cuenta de
+    //      bytes: `sendto(sd, m, long1 + long2 + 4, ...)`.
+    //  Las dos formas salieron de casos reales en las que el estudiante
+    //  convierte la longitud para enviarla y luego la reutiliza en la
+    //  aritmética del buffer: escribe y envía muy fuera de rango (una
+    //  longitud de 10 byteswapeada vale 2560).
+    //
+    //  El tamaño solo se mira aquí cuando es una SUMA; el caso del
+    //  identificador suelto ya lo cubre el punto 1 con esa misma tabla, y así
+    //  no se avisa dos veces de lo mismo.
+    if (n.type === "call_expression") {
+      const papeles = bare(n.childForFieldName("function"));
+      const p = papeles ? PAPELES_DE_ARGUMENTO[papeles] : undefined;
+      if (p) {
+        const args = n.childForFieldName("arguments")?.namedChildren ?? [];
+        for (const pos of p.buffer) {
+          const arg = args[pos];
+          // El primer operando es la base (el propio buffer); lo que se le
+          // suma o resta son los desplazamientos. La base se salta POR
+          // POSICIÓN, así que da igual su forma: `mensaje`, `buf.data()`,
+          // un cast o un campo de struct funcionan igual.
+          if (arg) {
+            for (const op of operandosAditivos(arg).slice(1)) {
+              flagIfNetwork(fn, ctx, op, findings, "como desplazamiento dentro de un búfer");
+            }
+          }
+        }
+        const argTam = args[p.tamano];
+        if (argTam) {
+          const operandos = operandosAditivos(argTam);
+          if (operandos.length > 1) {
+            for (const op of operandos) {
+              flagIfNetwork(fn, ctx, op, findings, `como parte del tamaño de ${papeles}()`);
+            }
+          }
+        }
+      }
+    }
+    // 5) índice de un array: array[X], incluido `mensaje[i - cap - 2]`.
+    if (n.type === "subscript_expression") {
+      const idxList = n.namedChildren.find((c) => c.type === "subscript_argument_list");
+      const idx = idxList?.namedChildren[0];
+      if (idx) {
+        for (const operando of operandosAditivos(idx)) {
+          flagIfNetwork(fn, ctx, operando, findings, "como índice de un array ([X])");
+        }
+      }
+    }
+    // 6) cualquier otro argumento de una llamada o de un método. Pasar un
+    // valor en orden de red a una función es usarlo, salvo en las de la
+    // lista ARGUMENTOS_QUE_NO_SON_USO y en las que tienen su propia
+    // comprobación arriba (PAPELES_DE_ARGUMENTO). Enviarlo no pasa por aquí:
+    // se envía su dirección, no el número. En una función propia se mira
+    // dentro: solo cuenta si ella usa el parámetro (ver `usoDelParametro`).
+    if (n.type === "call_expression") {
+      const nombre = nombreDeLaLlamada(n.childForFieldName("function"));
+      if (nombre && !(nombre in PAPELES_DE_ARGUMENTO) && !SWAP_FUNCS.includes(nombre) && !ARGUMENTOS_QUE_NO_SON_USO.has(nombre)) {
+        const def = ctx.funcs.get(nombre);
+        (n.childForFieldName("arguments")?.namedChildren ?? []).forEach((a, i) => {
+          let propia: { funcion: string; linea: number } | undefined;
+          if (def) {
+            const u = usoDelParametro(ctx, nombre, i);
+            if (!u) return;
+            propia = { funcion: nombre, linea: def.tree.rootNode.descendantForIndex(u.startIndex).startPosition.row + 1 };
+          }
+          for (const op of operandosAditivos(a)) flagIfNetwork(fn, ctx, op, findings, `como argumento de ${nombre}()`, propia);
+        });
+      }
+    }
+    // 7) el argumento de un constructor con paréntesis: `std::vector<char>
+    // v(n)` o `std::string s(n, ' ')`. Con llaves no se mira, porque
+    // `std::vector<char> v{n}` crea un elemento y `PDU p{longitud}` rellena un
+    // campo, donde el orden de red puede ser el correcto.
+    if (n.type === "declaration" && !construccionSinUso(n.childForFieldName("type"))) {
+      const tipo = textoDelTipo(n);
+      for (const d of n.childrenForFieldName("declarator")) {
+        const al = d.type === "init_declarator" ? d.childForFieldName("value") : null;
+        if (al?.type === "argument_list") {
+          for (const a of al.namedChildren) {
+            for (const op of operandosAditivos(a)) flagIfNetwork(fn, ctx, op, findings, `al construir un ${tipo}`);
+          }
+        }
+        // Si todos los argumentos son nombres, tree-sitter lee la línea como
+        // la declaración de una función y los argumentos como tipos.
+        if (d.type === "function_declarator") {
+          (function tipos(x: Parser.SyntaxNode) {
+            if (esArgumentoLeidoComoTipo(x)) flagIfNetwork(fn, ctx, x, findings, `al construir un ${tipo}`);
+            for (const h of x.namedChildren) tipos(h);
+          })(d);
+        }
+      }
+    }
+    // 8) un operando de *, /, %, <<, >>, &, | o ^ cuyo resultado se guarda:
+    // `v = v / 1000`, `uint8_t alto = longitud >> 8`, `n *= 2`. Solo cuando
+    // el resultado acaba en una asignación o en una inicialización, así que
+    // `std::cout << n` no cuenta.
+    if (n.type === "assignment_expression") {
+      const op = n.childForFieldName("operator")?.text ?? "";
+      const compuesto = op.length > 1 && OPERADORES_DE_VALOR.includes(op.slice(0, -1)) ? op.slice(0, -1) : null;
+      const izq = n.childForFieldName("left");
+      const der = n.childForFieldName("right");
+      if (compuesto && izq) flagIfNetwork(fn, ctx, izq, findings, `como operando de ${compuesto}`);
+      if (compuesto && der) for (const o of operandosAditivos(der)) flagIfNetwork(fn, ctx, o, findings, `como operando de ${compuesto}`);
+      if (op === "=" && der) operandosDeValor(der);
+    }
+    if (n.type === "init_declarator") {
+      const v = n.childForFieldName("value");
+      if (v && v.type !== "argument_list" && v.type !== "initializer_list") operandosDeValor(v);
+    }
+    for (const child of n.namedChildren) walk(child);
+  }
+  walk(fn);
 }
 
 export function findByteswapUsoLocalIncorrectoIssues(
@@ -1407,109 +1679,13 @@ export function findByteswapUsoLocalIncorrectoIssues(
   const refParams = nonConstRefParamsByFunction(tree.rootNode);
   const funcs = functionDefinitionsByName(tree.rootNode);
   const resumenes = new Map<string, Resumen | "en-curso">();
+  const usos = new Map<string, Finding | null | "en-curso">();
 
   function walkFunctions(fn: Parser.SyntaxNode) {
     if (fn.type === "function_definition") {
-      const ctx: Ctx = { readBufs: readBufferNames(fn), refParams, funcs, resumenes };
+      const ctx: Ctx = { readBufs: readBufferNames(fn), refParams, funcs, resumenes, usos };
 
-      function walk(n: Parser.SyntaxNode) {
-        // 1) el argumento de tamaño, cuando es un nombre suelto. Qué posición
-        // ocupa lo dice la MISMA tabla que usa el punto 4, así que las dos
-        // comprobaciones no pueden discrepar sobre qué es un tamaño.
-        if (n.type === "call_expression") {
-          const b = bare(n.childForFieldName("function"));
-          const p = b ? PAPELES_DE_ARGUMENTO[b] : undefined;
-          if (p) {
-            const args = n.childForFieldName("arguments");
-            const sizeArg = args?.namedChildren[p.tamano];
-            if (sizeArg) flagIfNetwork(fn, ctx, sizeArg, findings, `como tamaño de ${b}()`);
-          }
-        }
-        // 2) cualquier comparación — cubre for/while/do-while/if y comparaciones
-        // sueltas. Cada lado se descompone en su cadena aditiva: el límite de un
-        // bucle escrito como `i < cap1 + cap2 + 2` es tan sospechoso como
-        // `i < cap1`, y antes se perdía por tener una suma en vez de un nombre.
-        if (n.type === "binary_expression") {
-          const op = n.childForFieldName("operator")?.text;
-          if (op && COMPARISON_OPS.includes(op)) {
-            for (const lado of ["left", "right"] as const) {
-              const nodo = n.childForFieldName(lado);
-              if (!nodo) continue;
-              for (const operando of operandosAditivos(nodo)) {
-                flagIfNetwork(fn, ctx, operando, findings, "en una comparación");
-              }
-            }
-          }
-        }
-        // 3) offset += X y offset -= X, incluido `offset += longitud + 1`.
-        // Cada operando cuenta: si uno está en orden de red, el offset se mueve
-        // mal. (Caso real del conjunto de pruebas que el informe de corrección marca como
-        // crítico y que antes se perdía por ser una suma y no un nombre.)
-        if (n.type === "assignment_expression") {
-          const op = n.childForFieldName("operator")?.text;
-          const right = n.childForFieldName("right");
-          if ((op === "+=" || op === "-=") && right) {
-            const contexto =
-              op === "+=" ? "para avanzar un offset (+=)" : "para retroceder un offset (-=)";
-            for (const operando of operandosAditivos(right)) {
-              flagIfNetwork(fn, ctx, operando, findings, contexto);
-            }
-          }
-        }
-        // 4) sumas en las posiciones de argumento cuyo papel conocemos:
-        //    - en posición de BUFFER, todo lo que se suma a la base es un
-        //      desplazamiento: `memcpy(mensaje + 2 + long1, ...)`.
-        //    - en posición de TAMAÑO, cada sumando forma parte de la cuenta de
-        //      bytes: `sendto(sd, m, long1 + long2 + 4, ...)`.
-        //  Las dos formas salieron de casos reales en las que el estudiante
-        //  convierte la longitud para enviarla y luego la reutiliza en la
-        //  aritmética del buffer: escribe y envía muy fuera de rango (una
-        //  longitud de 10 byteswapeada vale 2560).
-        //
-        //  El tamaño solo se mira aquí cuando es una SUMA; el caso del
-        //  identificador suelto ya lo cubre el punto 1 con esa misma tabla, y así
-        //  no se avisa dos veces de lo mismo.
-        if (n.type === "call_expression") {
-          const papeles = bare(n.childForFieldName("function"));
-          const p = papeles ? PAPELES_DE_ARGUMENTO[papeles] : undefined;
-          if (p) {
-            const args = n.childForFieldName("arguments")?.namedChildren ?? [];
-            for (const pos of p.buffer) {
-              const arg = args[pos];
-              // El primer operando es la base (el propio buffer); lo que se le
-              // suma o resta son los desplazamientos. La base se salta POR
-              // POSICIÓN, así que da igual su forma: `mensaje`, `buf.data()`,
-              // un cast o un campo de struct funcionan igual.
-              if (arg) {
-                for (const op of operandosAditivos(arg).slice(1)) {
-                  flagIfNetwork(fn, ctx, op, findings, "como desplazamiento dentro de un búfer");
-                }
-              }
-            }
-            const argTam = args[p.tamano];
-            if (argTam) {
-              const operandos = operandosAditivos(argTam);
-              if (operandos.length > 1) {
-                for (const op of operandos) {
-                  flagIfNetwork(fn, ctx, op, findings, `como parte del tamaño de ${papeles}()`);
-                }
-              }
-            }
-          }
-        }
-        // 5) índice de un array: array[X], incluido `mensaje[i - cap - 2]`.
-        if (n.type === "subscript_expression") {
-          const idxList = n.namedChildren.find((c) => c.type === "subscript_argument_list");
-          const idx = idxList?.namedChildren[0];
-          if (idx) {
-            for (const operando of operandosAditivos(idx)) {
-              flagIfNetwork(fn, ctx, operando, findings, "como índice de un array ([X])");
-            }
-          }
-        }
-        for (const child of n.namedChildren) walk(child);
-      }
-      walk(fn);
+      buscaUsos(fn, ctx, findings);
     }
     for (const child of fn.namedChildren) walkFunctions(child);
   }
