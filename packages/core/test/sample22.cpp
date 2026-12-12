@@ -1,3 +1,4 @@
+#include <string>
 #include <array>
 #include <vector>
 #include <cstdint>
@@ -177,4 +178,19 @@ void bug_beta_elemento(int sd) {
 // --- CORRECTO: campo de 1 byte. No debe avisar. ---
 void bien_beta_campo_de_bytes(int sd, Mensaje &m) {
     (void)write_n(sd, m.nombre.data(), m.nombre.size());
+}
+
+// --- size() de un contenedor de std::string: si el búfer de la misma llamada
+// es ese contenedor, el error es otro (lo avisa struct-con-contenedor-direccion)
+// y contar bytes no lo arregla, así que aquí se calla. Si el búfer es otro, sí
+// avisa. ---
+void sin_aviso_si_el_bufer_es_el_contenedor(int fd) {
+    std::array<std::string, 16> almacen;
+    (void)read(fd, almacen.data(), almacen.size());       // CALLA (avisa SC24)
+}
+
+void bug_size_de_strings_con_otro_bufer(int fd) {
+    std::array<std::string, 16> almacen;
+    char buffer[64];
+    (void)read(fd, buffer, almacen.size());               // AVISA
 }

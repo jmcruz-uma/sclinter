@@ -3,6 +3,7 @@ import { ES_COMPLETA } from "./funcionesDeES";
 import { declaracionVigente } from "./scopeResolution";
 import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
 import { elementoDeContenedor, tipoDeExpresion } from "./tipoDeExpresion";
+import { elementosConDirecciones, guardaDirecciones } from "./elementosConDirecciones";
 
 // Regla: contenedor.size() a pelo (sin ninguna aritmética alrededor)
 // como tercer argumento de memcpy o de las ocho funciones de E/S, donde
@@ -23,6 +24,10 @@ import { elementoDeContenedor, tipoDeExpresion } from "./tipoDeExpresion";
 // un parámetro o una variable global. También puede ser un campo de una
 // estructura definida en el fichero (`s.datos`, `p->datos`) o un elemento
 // (`v[i]`), resueltos con checkers/tipoDeExpresion.ts.
+//
+// No avisa si los elementos son std::string, std::vector o punteros y el
+// búfer de la misma llamada apunta a ellos: ese error lo avisa
+// struct-con-contenedor-direccion, y su arreglo no es contar bytes.
 
 export interface Finding {
   startIndex: number;
@@ -93,6 +98,18 @@ export function findSizeContenedorNoByteSinAritmeticaIssues(
     return t && t.dimensiones === 0 && t.punteros === 0 ? elementoDeContenedor(t.base) : null;
   }
 
+  /** Si los elementos guardan direcciones y el búfer de la misma llamada
+   * apunta a ellos, el problema es otro y lo avisa
+   * struct-con-contenedor-direccion: contar bytes aquí (`.size() *
+   * sizeof(std::string)`) no lo arregla, lo empeora. */
+  function avisaSC24(llamada: Parser.SyntaxNode, funcion: string, elemType: string): boolean {
+    if (!guardaDirecciones(elemType)) return false;
+    tipos ??= tiposDeEstructura(tree.rootNode);
+    const args = llamada.childForFieldName("arguments")?.namedChildren ?? [];
+    const buferes = funcion === "memcpy" ? args.slice(0, 2) : args.slice(1, 2);
+    return buferes.some((b) => elementosConDirecciones(b, tipos!) !== null);
+  }
+
   function walk(n: Parser.SyntaxNode) {
     if (n.type === "call_expression") {
       const func = n.childForFieldName("function");
@@ -103,7 +120,7 @@ export function findSizeContenedorNoByteSinAritmeticaIssues(
         const obj = sizeFunc?.type === "field_expression" ? sizeFunc.childForFieldName("argument") : null;
         if (sizeArg && obj && sizeFunc?.childForFieldName("field")?.text === "size") {
           const elemType = tipoDeElementoDe(obj);
-          if (elemType && !ONE_BYTE_TYPES.has(elemType)) {
+          if (elemType && !ONE_BYTE_TYPES.has(elemType) && !avisaSC24(n, bare, elemType)) {
             findings.push({
               startIndex: sizeArg.startIndex,
               endIndex: sizeArg.endIndex,

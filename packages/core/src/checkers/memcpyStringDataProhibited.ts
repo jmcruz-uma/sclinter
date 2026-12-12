@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
-import { funcionContenedora } from "./scopeResolution";
+import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
+import { memoriaDeString } from "./memoriaDeString";
 
 // Regla de NORMATIVA de la asignatura, no de detección de bug: escribir
 // con memcpy en std::string.data() está prohibido siempre, exista o no
@@ -19,6 +20,9 @@ import { funcionContenedora } from "./scopeResolution";
 // no tiene el mismo riesgo — no requiere resize() previo, solo se lee
 // contenido que ya existe. Prohibirlo ahí no tenía base técnica, era
 // aplicar la norma "por igual" sin pensar en qué rol jugaba el string.
+//
+// El string se reconoce en cualquiera de las formas de checkers/memoriaDeString.ts
+// (variable, campo, elemento de un contenedor, puntero; `.data()` o `&s[i]`).
 
 /** Final común de los avisos de SC20 y SC21: por qué no se escribe en la
  * memoria de un std::string y qué usar en su lugar. */
@@ -44,72 +48,13 @@ const MEMCPY_QUERY = `
 ) @call
 `;
 
-/** Nombres declarados como std::string dentro de la función. */
-function stringVarNames(functionNode: Parser.SyntaxNode): Set<string> {
-  const names = new Set<string>();
-
-  function walk(n: Parser.SyntaxNode) {
-    if (n.type === "declaration" || n.type === "parameter_declaration") {
-      const typeNode = n.childForFieldName("type");
-      const declNode = n.childForFieldName("declarator");
-      if (typeNode && declNode) {
-        const typeText = typeNode.text.replace(/\s+/g, "");
-        if (typeText === "std::string" || typeText === "string") {
-          let cur: Parser.SyntaxNode | null = declNode;
-          while (cur && cur.type !== "identifier") {
-            cur = cur.childForFieldName("declarator") ?? cur.namedChildren[0] ?? null;
-          }
-          if (cur) names.add(cur.text);
-        }
-      }
-    }
-    for (const child of n.namedChildren) walk(child);
-  }
-
-  walk(functionNode);
-  return names;
-}
-
-/** Si `node` es (una cadena de) aritmética de punteros +/- alrededor de una
- * llamada, devuelve esa llamada interior; si no hay aritmética, devuelve
- * `node` tal cual. Cubre almacen.data()+1, almacen.data()-1, etc. — el
- * patrón IDENT.data() no cambia de "peligro" solo porque se le sume un
- * desplazamiento; de hecho normalmente lo empeora. */
-function unwrapPointerArithmetic(node: Parser.SyntaxNode): Parser.SyntaxNode {
-  if (node.type === "binary_expression") {
-    const op = node.childForFieldName("operator")?.text;
-    if (op === "+" || op === "-") {
-      const left = node.childForFieldName("left");
-      const right = node.childForFieldName("right");
-      if (left?.type === "call_expression" || left?.type === "binary_expression") {
-        return unwrapPointerArithmetic(left);
-      }
-      if (right?.type === "call_expression" || right?.type === "binary_expression") {
-        return unwrapPointerArithmetic(right);
-      }
-    }
-  }
-  return node;
-}
-
-/** Si `node` es el resultado de IDENT.data() con IDENT en `strings`, devuelve IDENT. */
-function stringDataCallTarget(node: Parser.SyntaxNode, strings: Set<string>): string | null {
-  node = unwrapPointerArithmetic(node);
-  if (node.type !== "call_expression") return null;
-  const func = node.childForFieldName("function");
-  if (func?.type !== "field_expression") return null;
-  const obj = func.childForFieldName("argument");
-  const field = func.childForFieldName("field");
-  if (field?.text !== "data" || obj?.type !== "identifier") return null;
-  return strings.has(obj.text) ? obj.text : null;
-}
-
 export function findMemcpyStringDataProhibitedIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
   const query = language.query(MEMCPY_QUERY);
   const findings: Finding[] = [];
+  let tipos: Map<string, TipoDeEstructura> | null = null;
 
   for (const match of query.matches(tree.rootNode)) {
     const funcNode = match.captures.find((c) => c.name === "func")?.node;
@@ -119,18 +64,15 @@ export function findMemcpyStringDataProhibitedIssues(
     if (!funcNode || !arg0 || !arg1 || !callNode) continue;
     if (!/(^|::)memcpy$/.test(funcNode.text)) continue;
 
-    const fn = funcionContenedora(callNode);
-    if (!fn) continue;
-    const strings = stringVarNames(fn);
-
     // Solo se comprueba el destino — ver comentario de cabecera.
-    const name = stringDataCallTarget(arg0, strings);
-    if (name) {
+    tipos ??= tiposDeEstructura(tree.rootNode);
+    const destino = memoriaDeString(arg0, tipos);
+    if (destino) {
       findings.push({
         startIndex: arg0.startIndex,
         endIndex: arg0.endIndex,
         message:
-          `memcpy() con ${name}.data() como destino escribe directamente en la memoria ` +
+          `memcpy() con ${destino.text} como destino escribe directamente en la memoria ` +
           `interna de un std::string, ` + MAS_SOBRE_STRING,
       });
     }

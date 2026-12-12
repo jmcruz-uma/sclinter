@@ -169,6 +169,73 @@ void variable_global(int fd) {
     (void)fd;
 }
 
+// ---------------------------------------------------------------------------
+// El mismo error sin estructura de por medio: el búfer apunta a varios
+// std::string, std::vector o punteros, que guardan direcciones.
+// ---------------------------------------------------------------------------
+
+struct Agenda { std::array<std::string, 4> nombres; };
+std::vector<std::string> lista_global(3);
+
+void bug_recibe_en_array_de_strings(int fd) {
+    std::array<std::string, 1024> almacen;
+    (void)read(fd, almacen.data(), almacen.size());       // AVISA (y SC12 calla)
+    (void)read_n(fd, &almacen[3], 10);                    // AVISA
+}
+
+void bug_envia_vector_de_vectores(int fd) {
+    std::vector<std::vector<char>> bloques(2);
+    (void)write(fd, bloques.data(), 2);                   // AVISA
+}
+
+void bug_envia_array_de_punteros(int fd) {
+    std::array<char *, 4> punteros{};
+    (void)write(fd, punteros.data(), sizeof(punteros));   // AVISA
+}
+
+void bug_array_c_de_strings(int fd) {
+    std::string nombres[4];
+    (void)read_n(fd, nombres, sizeof(nombres));           // AVISA
+}
+
+void bug_campo_y_global(int fd, Agenda &ag) {
+    (void)read_n(fd, ag.nombres.data(), 4);               // AVISA
+    (void)write(fd, lista_global.data(), 3);              // AVISA
+}
+
+void bug_punteros(int fd, std::string *ps, char **pp) {
+    (void)read_n(fd, ps, 10);                             // AVISA
+    (void)write(fd, pp, 8);                               // AVISA
+}
+
+void bug_copia_desde_array_de_strings(char *destino) {
+    std::array<std::string, 4> almacen;
+    memcpy(destino, almacen.data(), 16);                  // AVISA
+}
+
+// Un array de C de punteros puede ser un búfer de caracteres mal declarado:
+// lleva un mensaje propio. Si el tamaño de la misma llamada es su sizeof,
+// calla, porque ya lo avisa sizeof-puntero.
+void bug_array_c_de_punteros(int fd) {
+    char *cadena[10];
+    (void)read_n(fd, cadena, 10);                         // AVISA
+    (void)read_n(fd, cadena, sizeof(cadena));             // CALLA (avisa SC33)
+}
+
+// AVISA con el mensaje general de punteros: un array como parámetro es un
+// puntero, así que no puede ser un búfer mal declarado.
+void bug_parametro_array_de_punteros(int fd, char *textos[]) {
+    (void)write(fd, textos, 8);                           // AVISA
+}
+
+// CALLA: enteros y los caracteres de un solo string (eso es SC20).
+void bien_elementos_sin_direcciones(int fd) {
+    std::array<uint32_t, 8> enteros{};
+    std::array<std::string, 4> almacen;
+    (void)read_n(fd, enteros.data(), sizeof(enteros));
+    (void)write(fd, almacen[0].data(), almacen[0].size());
+}
+
 int main() {
     return 0;
 }
