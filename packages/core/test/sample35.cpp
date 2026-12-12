@@ -81,3 +81,14 @@ void bien_lectura_con_flujo(std::ifstream &entrada, std::ofstream &salida) {
     std::vector<char> vacio;
     salida.write(vacio.data(), 0);
 }
+
+// Declaración con varios vectores: cada uno se mira por separado.
+void bug_declaracion_multiple(int fd) {
+    std::vector<char> a, b;
+    std::vector<char> c(4), d;
+    (void)read_n(fd, b.data(), 4);      // AVISA: b está vacío
+    (void)read_n(fd, d.data(), 4);      // AVISA: d está vacío
+    (void)read_n(fd, c.data(), 4);      // CALLA: c tiene tamaño 4
+    a.resize(4);
+    (void)read_n(fd, a.data(), 4);      // CALLA: a se dimensionó antes
+}

@@ -59,15 +59,18 @@ function isByteVectorType(typeText: string): boolean {
 /** Vectores de bytes DECLARADOS en la función como default-construidos
  * (declarador es un identificador pelado: `std::vector<char> v;`), que por
  * tanto arrancan vacíos. Excluye parámetros y declaraciones con tamaño o
- * inicializador (`v(n)`, `v = ...`), que ya vienen dimensionados. */
+ * inicializador (`v(n)`, `v = ...`), que ya vienen dimensionados. Una
+ * declaración puede tener varios declaradores (`std::vector<char> a, b;`), y
+ * cada uno es un campo `declarator` distinto. */
 function emptyByteVectorNames(functionNode: Parser.SyntaxNode): Set<string> {
   const names = new Set<string>();
   function walk(n: Parser.SyntaxNode) {
     if (n.type === "declaration") {
       const typeNode = n.childForFieldName("type");
-      const declNode = n.childForFieldName("declarator");
-      if (typeNode && declNode?.type === "identifier" && isByteVectorType(typeNode.text)) {
-        names.add(declNode.text);
+      if (typeNode && isByteVectorType(typeNode.text)) {
+        for (const declNode of n.childrenForFieldName("declarator")) {
+          if (declNode.type === "identifier") names.add(declNode.text);
+        }
       }
     }
     for (const child of n.namedChildren) walk(child);
