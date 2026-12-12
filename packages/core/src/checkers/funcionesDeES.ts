@@ -1,3 +1,5 @@
+import Parser from "web-tree-sitter";
+
 // Única fuente de verdad de los NOMBRES de las funciones de entrada/salida.
 //
 // POR QUÉ EXISTE (medido, no supuesto): cada checker llevaba su propia lista
@@ -54,3 +56,102 @@ export const ESCRITURAS = ["write", ...VARIANTES_WRITE_N, "send", "sendto"];
 /** Familia C: las funciones de E/S al completo (las "8 funciones" del catálogo,
  * ahora con las variantes de nombre de los helpers). */
 export const ES_COMPLETA = [...LECTURAS, ...ESCRITURAS];
+
+// ---------------------------------------------------------------------------
+// PAPEL DE CADA ARGUMENTO EN UNA LLAMADA DE E/S BINARIA
+// ---------------------------------------------------------------------------
+//
+// Las listas de arriba solo dicen el NOMBRE de la función. Las reglas que miran
+// el búfer o el tamaño necesitan además saber en qué posición va cada uno, y no
+// es la misma en todas las formas de leer o escribir bytes:
+//
+//   read(fd, bufer, n)        write_n(fd, bufer, n)      memcpy(dst, org, n)
+//   f.read(bufer, n)          f.readsome(bufer, n)       f.write(bufer, n)
+//
+// Las funciones de C llevan el descriptor delante; los métodos de los flujos de
+// C++ (std::ifstream, std::ofstream, std::fstream y en general cualquier
+// std::istream u std::ostream) no lo llevan, porque el flujo es el propio
+// objeto. papelesDeLlamada() reúne las dos formas y devuelve los nodos ya
+// colocados en su papel.
+//
+// Del lado de los flujos entran SOLO los métodos binarios: read, readsome y
+// write. get, getline y put quedan fuera porque trabajan con texto o con un
+// único carácter, y en get y getline el número que se pasa incluye el
+// terminador que se añade al final; tratarlos como lecturas de n bytes cambiaría
+// lo que afirman las reglas.
+//
+// Del lado de C, memcpy entra como copia (dos búferes). mempcpy no entra a
+// propósito: tiene su propia regla, y reconocerlo aquí lo trataría como una
+// forma normal de copiar.
+//
+// Esta utilidad no sustituye a LECTURAS, ESCRITURAS ni ES_COMPLETA, ni sirve a
+// las reglas que miran el descriptor o el valor devuelto: un flujo no tiene
+// descriptor que vigilar, y sus métodos devuelven el propio flujo.
+
+/** Métodos de los flujos de C++ que leen bytes en un búfer: `f.read(bufer, n)`. */
+export const METODOS_DE_LECTURA_BINARIA = ["read", "readsome"];
+
+/** Métodos de los flujos de C++ que escriben bytes de un búfer: `f.write(bufer, n)`. */
+export const METODOS_DE_ESCRITURA_BINARIA = ["write"];
+
+/** Qué hace la llamada con los bytes del búfer. */
+export type Sentido = "lee" | "escribe" | "copia";
+
+export interface PapelesDeLlamada {
+  /** Cómo se cita la llamada en un aviso: `read_n()`, `memcpy()`, `salida.write()`. */
+  nombre: string;
+  /** El nombre a secas: `read_n`, `memcpy`, `write`. */
+  funcion: string;
+  /** Si es un método de un flujo de C++ en vez de una función de C. */
+  esMetodo: boolean;
+  sentido: Sentido;
+  /** El búfer en el que se dejan los bytes: el de una lectura o el destino de una copia. */
+  destino: Parser.SyntaxNode | null;
+  /** El búfer del que salen los bytes: el de una escritura o el origen de una copia. */
+  origen: Parser.SyntaxNode | null;
+  /** El número de bytes. */
+  tamano: Parser.SyntaxNode | null;
+}
+
+const LECTURAS_SET = new Set(LECTURAS);
+const ESCRITURAS_SET = new Set(ESCRITURAS);
+
+/** El papel de cada argumento de `llamada` si es una lectura, una escritura o
+ * una copia de bytes; null si no lo es. Un argumento que falta (código a medio
+ * escribir) sale como null en su papel.
+ *
+ * Un método solo se reconoce con exactamente dos argumentos, que es la forma
+ * de read, readsome y write en los flujos. Con otro número de argumentos es un
+ * método de otra clase que se llama igual, y se ignora. */
+export function papelesDeLlamada(llamada: Parser.SyntaxNode): PapelesDeLlamada | null {
+  if (llamada.type !== "call_expression") return null;
+  const f = llamada.childForFieldName("function");
+  const args = llamada.childForFieldName("arguments")?.namedChildren ?? [];
+  const arg = (i: number) => args[i] ?? null;
+  if (!f) return null;
+
+  if (f.type === "field_expression") {
+    const campo = f.childForFieldName("field");
+    if (campo?.type !== "field_identifier" || args.length !== 2) return null;
+    const metodo = campo.text;
+    const lee = METODOS_DE_LECTURA_BINARIA.includes(metodo);
+    if (!lee && !METODOS_DE_ESCRITURA_BINARIA.includes(metodo)) return null;
+    return {
+      nombre: `${f.text.replace(/\s+/g, "")}()`,
+      funcion: metodo,
+      esMetodo: true,
+      sentido: lee ? "lee" : "escribe",
+      destino: lee ? arg(0) : null,
+      origen: lee ? null : arg(0),
+      tamano: arg(1),
+    };
+  }
+
+  if (f.type !== "identifier" && f.type !== "qualified_identifier") return null;
+  const funcion = f.text.replace(/\s+/g, "").replace(/^.*::/, "");
+  const comun = { nombre: `${funcion}()`, funcion, esMetodo: false, tamano: arg(2) };
+  if (funcion === "memcpy") return { ...comun, sentido: "copia", destino: arg(0), origen: arg(1) };
+  if (LECTURAS_SET.has(funcion)) return { ...comun, sentido: "lee", destino: arg(1), origen: null };
+  if (ESCRITURAS_SET.has(funcion)) return { ...comun, sentido: "escribe", destino: null, origen: arg(1) };
+  return null;
+}

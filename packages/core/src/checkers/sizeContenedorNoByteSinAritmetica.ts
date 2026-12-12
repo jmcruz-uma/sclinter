@@ -1,12 +1,14 @@
 import Parser from "web-tree-sitter";
-import { ES_COMPLETA } from "./funcionesDeES";
+import { papelesDeLlamada, PapelesDeLlamada } from "./funcionesDeES";
 import { declaracionVigente } from "./scopeResolution";
 import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
 import { elementoDeContenedor, tipoDeExpresion } from "./tipoDeExpresion";
 import { elementosConDirecciones, guardaDirecciones } from "./elementosConDirecciones";
 
 // Regla: contenedor.size() a pelo (sin ninguna aritmética alrededor)
-// como tercer argumento de memcpy o de las ocho funciones de E/S, donde
+// como tamaño de memcpy, de las funciones de E/S de C o de los métodos
+// binarios de los flujos de C++ (read, readsome, write; reconocidos con
+// papelesDeLlamada() de checkers/funcionesDeES.ts), donde
 // `contenedor` es std::array<T,N>/std::vector<T> y T NO es un tipo de
 // 1 byte (std::byte, char, unsigned char, signed char, uint8_t, int8_t,
 // char8_t, y los spellings BSD/GNU u_int8_t y u_char). .size() da el
@@ -35,7 +37,6 @@ export interface Finding {
   message: string;
 }
 
-const FUNCS = ["memcpy", ...ES_COMPLETA];
 const ONE_BYTE_TYPES = new Set([
   "std::byte", "byte",
   "char", "unsignedchar", "signedchar",
@@ -102,33 +103,29 @@ export function findSizeContenedorNoByteSinAritmeticaIssues(
    * apunta a ellos, el problema es otro y lo avisa
    * struct-con-contenedor-direccion: contar bytes aquí (`.size() *
    * sizeof(std::string)`) no lo arregla, lo empeora. */
-  function avisaSC24(llamada: Parser.SyntaxNode, funcion: string, elemType: string): boolean {
+  function avisaSC24(papeles: PapelesDeLlamada, elemType: string): boolean {
     if (!guardaDirecciones(elemType)) return false;
     tipos ??= tiposDeEstructura(tree.rootNode);
-    const args = llamada.childForFieldName("arguments")?.namedChildren ?? [];
-    const buferes = funcion === "memcpy" ? args.slice(0, 2) : args.slice(1, 2);
-    return buferes.some((b) => elementosConDirecciones(b, tipos!) !== null);
+    const buferes = [papeles.destino, papeles.origen];
+    return buferes.some((b) => b !== null && elementosConDirecciones(b, tipos!) !== null);
   }
 
   function walk(n: Parser.SyntaxNode) {
-    if (n.type === "call_expression") {
-      const func = n.childForFieldName("function");
-      const bare = func?.text.replace(/^.*::/, "");
-      if (func && bare && FUNCS.includes(bare)) {
-        const sizeArg = n.childForFieldName("arguments")?.namedChildren[2];
-        const sizeFunc = sizeArg?.type === "call_expression" ? sizeArg.childForFieldName("function") : null;
-        const obj = sizeFunc?.type === "field_expression" ? sizeFunc.childForFieldName("argument") : null;
-        if (sizeArg && obj && sizeFunc?.childForFieldName("field")?.text === "size") {
-          const elemType = tipoDeElementoDe(obj);
-          if (elemType && !ONE_BYTE_TYPES.has(elemType) && !avisaSC24(n, bare, elemType)) {
-            findings.push({
-              startIndex: sizeArg.startIndex,
-              endIndex: sizeArg.endIndex,
-              message:
-                `${obj.text}.size() da el número de ELEMENTOS (tipo ${elemType}, no de 1 byte), ` +
-                `no el número de bytes. En ${bare}() aquí hace falta la cuenta de bytes.`,
-            });
-          }
+    const papeles = papelesDeLlamada(n);
+    if (papeles) {
+      const sizeArg = papeles.tamano;
+      const sizeFunc = sizeArg?.type === "call_expression" ? sizeArg.childForFieldName("function") : null;
+      const obj = sizeFunc?.type === "field_expression" ? sizeFunc.childForFieldName("argument") : null;
+      if (sizeArg && obj && sizeFunc?.childForFieldName("field")?.text === "size") {
+        const elemType = tipoDeElementoDe(obj);
+        if (elemType && !ONE_BYTE_TYPES.has(elemType) && !avisaSC24(papeles, elemType)) {
+          findings.push({
+            startIndex: sizeArg.startIndex,
+            endIndex: sizeArg.endIndex,
+            message:
+              `${obj.text}.size() da el número de ELEMENTOS (tipo ${elemType}, no de 1 byte), ` +
+              `no el número de bytes. En ${papeles.nombre} aquí hace falta la cuenta de bytes.`,
+          });
         }
       }
     }

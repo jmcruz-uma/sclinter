@@ -5,6 +5,7 @@
 #include <cstring>
 #include <unistd.h>
 #include <sys/types.h>
+#include <fstream>
 
 ssize_t write_n(int fd, const void* data, size_t n);
 ssize_t read_n(int fd, void* data, size_t n);
@@ -193,4 +194,41 @@ void bug_size_de_strings_con_otro_bufer(int fd) {
     std::array<std::string, 16> almacen;
     char buffer[64];
     (void)read(fd, buffer, almacen.size());               // AVISA
+}
+
+// --- Los métodos binarios de los flujos de C++ (read, readsome, write) llevan
+// el búfer en la posición 0 y el tamaño en la 1. Con .size() a pelo de
+// elementos de más de 1 byte, DEBEN avisar. ---
+void bug_metodos_de_flujo(std::ofstream &salida, std::ifstream &entrada) {
+    std::vector<uint32_t> valores(8);
+    std::array<uint16_t, 4> cabecera{};
+    salida.write(reinterpret_cast<const char*>(valores.data()), valores.size());     // AVISA
+    entrada.read(reinterpret_cast<char*>(cabecera.data()), cabecera.size());         // AVISA
+    entrada.readsome(reinterpret_cast<char*>(cabecera.data()), cabecera.size());     // AVISA
+}
+
+// --- CORRECTO: elementos de 1 byte, o la cuenta de bytes hecha. No deben
+// avisar. ---
+void bien_metodos_de_flujo(std::ofstream &salida) {
+    std::vector<char> texto(8);
+    std::vector<uint32_t> valores(8);
+    salida.write(texto.data(), texto.size());
+    salida.write(reinterpret_cast<const char*>(valores.data()), valores.size() * sizeof(uint32_t));
+}
+
+// --- Contenedor de std::string escrito con un método: como con write(), el
+// error es otro (struct-con-contenedor-direccion) y aquí se calla. ---
+void sin_aviso_metodo_si_el_bufer_es_el_contenedor(std::ofstream &salida) {
+    std::array<std::string, 4> nombres;
+    salida.write(reinterpret_cast<const char*>(nombres.data()), nombres.size());   // CALLA
+}
+
+// --- CORRECTO: un método que se llama write pero recibe tres argumentos no es
+// el de un flujo; no se mira. ---
+struct Conexion {
+    void write(int fd, const void *datos, size_t n) { (void)fd; (void)datos; (void)n; }
+};
+void bien_write_de_otra_clase(Conexion &c, int fd) {
+    std::vector<uint32_t> valores(8);
+    c.write(fd, valores.data(), valores.size());
 }
