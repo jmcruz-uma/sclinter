@@ -101,7 +101,7 @@ export function findMemcpyArrayAddressStyleIssues(
         startIndex: argNode.startIndex,
         endIndex: argNode.endIndex,
         message:
-          `Aunque &${target.text} funciona correctamente aquí como ${rol} porque es de ` +
+          `Aunque &${target.text} da la dirección correcta aquí como ${rol} porque es de ` +
           `tipo std::array, utiliza siempre ${target.text}.data() sobre contenedores por ` +
           `consistencia con std::string y std::vector (donde el & sí sería un error).`,
       });

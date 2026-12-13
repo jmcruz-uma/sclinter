@@ -82,7 +82,7 @@ export function findIoArrayAddressStyleIssues(
                 startIndex: buf.startIndex,
                 endIndex: buf.endIndex,
                 message:
-                  `Aunque &${target.text} funciona correctamente aquí (ya que para ` +
+                  `Aunque &${target.text} da la dirección correcta aquí (ya que para ` +
                   `std::array, &variable y variable.data() representan la misma dirección ` +
                   `de memoria), deberías utilizar siempre ${target.text}.data(), por ` +
                   `consistencia con otros contenedores donde eso no sucede.`,
