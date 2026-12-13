@@ -113,6 +113,19 @@ void origen_bien(uint8_t *destino, const std::string &texto) {
     std::memcpy(destino, texto.data(), texto.size());
 }
 
+// ============================================================
+// &contenedor + desplazamiento: la dirección queda detrás del objeto, fuera
+// incluso de su representación interna. Mensaje propio.
+// ============================================================
+
+// AVISA: std::string como destino y std::vector como origen.
+void desplazado_contenedor(uint8_t *destino, const uint8_t *origen) {
+    std::string texto(8, ' ');
+    std::vector<uint16_t> datos(8);
+    std::memcpy(&texto + 1, origen, 1);
+    std::memcpy(destino, &datos + 1, 1);
+}
+
 int main() {
     return 0;
 }

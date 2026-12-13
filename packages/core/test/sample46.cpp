@@ -1,3 +1,4 @@
+#include <fstream>
 #include <array>
 #include <cstdint>
 #include <cstddef>
@@ -13,6 +14,7 @@
 // siquiera compila (falso positivo real de un caso observado, las pruebas).
 
 ssize_t read_n(int fd, void *data, size_t n);
+ssize_t write_n(int fd, const void *data, size_t n);
 
 // ============================================================
 // Debe CALLAR
@@ -74,6 +76,30 @@ void array_declarado_en_bloque_interno(int fd) {
         std::array<char, 8> mensaje;
         (void)read_n(fd, &mensaje, 8);
     }
+}
+
+// ============================================================
+// &arr + desplazamiento como búfer de E/S: es un ERROR, no estilo (el
+// desplazamiento cuenta veces el array entero). Vale igual para un array de C
+// y para los métodos read y write de los flujos.
+// ============================================================
+
+// AVISA: std::array en read_n(), array de C en write_n() y std::array en el
+// read() de un flujo, con el cast propio de los flujos alrededor.
+void desplazado_en_entrada_salida(int fd, std::ifstream &entrada) {
+    std::array<uint8_t, 8> pdu{};
+    char buffer[16] = {};
+    if (read_n(fd, &pdu + 1, 1) < 0) return;
+    if (write_n(fd, &buffer + 2, 1) < 0) return;
+    if (!entrada.read(reinterpret_cast<char *>(&pdu + 1), 1)) return;
+}
+
+// CALLA: el cast va antes de la suma, y un array de C sin desplazamiento.
+void desplazado_en_entrada_salida_bien(int fd) {
+    std::array<uint8_t, 8> pdu{};
+    char buffer[16] = {};
+    if (read_n(fd, reinterpret_cast<char *>(&pdu) + 1, 1) < 0) return;
+    if (write_n(fd, &buffer, 1) < 0) return;
 }
 
 int main() {

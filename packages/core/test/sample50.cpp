@@ -8,6 +8,7 @@
 // checkers/scopeResolution.ts (sample46 a sample49 son las anteriores).
 
 ssize_t read_n(int fd, void *data, size_t n);
+ssize_t write_n(int fd, const void *data, size_t n);
 
 // ============================================================
 // Deben CALLAR
@@ -65,6 +66,18 @@ void contenedor_declarado_en_bloque(int fd, int cond) {
         std::vector<char> datos(8);
         (void)read_n(fd, &datos, 4);
     }
+}
+
+// ============================================================
+// &contenedor + desplazamiento como búfer de E/S: mensaje propio.
+// ============================================================
+
+// AVISA: std::string en read_n() y std::vector en write_n().
+void desplazado_contenedor(int fd) {
+    std::string texto(8, ' ');
+    std::vector<uint8_t> datos(8);
+    if (read_n(fd, &texto + 1, 1) < 0) return;
+    if (write_n(fd, &datos + 1, 1) < 0) return;
 }
 
 int main() {

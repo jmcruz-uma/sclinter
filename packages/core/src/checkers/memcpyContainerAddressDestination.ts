@@ -1,5 +1,6 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
+import { direccionConDesplazamiento, elementoDelTipo, esTipoDeUnByte, mensajeContenedor } from "./direccionConDesplazamiento";
 
 // Regla: memcpy(&variable, ..., n) donde `variable` es un std::string o
 // un std::vector. Esto NO escribe en el contenido — sobreescribe la
@@ -22,6 +23,11 @@ import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 // memcpy(&arr, ...) es el patrón correcto para volcar bytes de tamaño
 // fijo, no un bug. Incluirlo aquí generaría falsos positivos sobre
 // código válido.
+//
+// También `&texto + k`, como destino o como origen. El & se aplica antes que
+// la suma, así que la dirección queda detrás del objeto, fuera incluso de su
+// representación interna (ver direccionConDesplazamiento.ts). Tiene su propio
+// mensaje.
 
 export interface Finding {
   startIndex: number;
@@ -57,6 +63,29 @@ function contenedorEnEsePunto(
   return null;
 }
 
+/** Última frase del aviso de `&c + k`: cómo llegar al contenido. Escribir en
+ * un std::string con memcpy() no se recomienda nunca, así que ahí el consejo
+ * es el mismo que sin desplazamiento. */
+export function consejoConDesplazamiento(
+  useNode: Parser.SyntaxNode,
+  nombre: string,
+  tipo: "std::string" | "std::vector",
+  acceso: "escribe" | "lee"
+): string {
+  if (tipo === "std::string" && acceso === "escribe") {
+    return "Escribir a bajo nivel en un std::string es muy delicado y propenso a errores. Utiliza los métodos propios de std::string para rellenarlo.";
+  }
+  const decl = declaracionVigente(useNode, nombre);
+  const elemento = tipo === "std::string" ? "char" : decl ? elementoDelTipo(textoDelTipo(decl)) : null;
+  const contenido = tipo === "std::string" ? "sus caracteres" : "sus elementos";
+  const reservado = tipo === "std::vector" && acceso === "escribe" ? ", sobre contenido ya reservado con resize()," : "";
+  const nota =
+    elemento && esTipoDeUnByte(elemento)
+      ? "."
+      : `, pero ten en cuenta que entonces cada unidad del desplazamiento avanza un elemento${elemento ? ` de tipo ${elemento}` : ""}, no un byte.`;
+  return `Para llegar a ${contenido}, utiliza ${nombre}.data()${reservado} y súmale ahí el desplazamiento${nota}`;
+}
+
 export function findMemcpyContainerAddressDestinationIssues(
   tree: Parser.Tree,
   language: Parser.Language
@@ -71,6 +100,24 @@ export function findMemcpyContainerAddressDestinationIssues(
     const callNode = match.captures.find((c) => c.name === "call")?.node;
     if (!funcNode || !arg0 || !callNode) continue;
     if (!/(^|::)memcpy$/.test(funcNode.text)) continue;
+
+    // &identificador + desplazamiento, como origen o como destino.
+    let desplazadaEnAlguno = false;
+    for (const [arg, acceso] of [
+      [arg0, "escribe"],
+      [arg1, "lee"],
+    ] as const) {
+      const d = arg ? direccionConDesplazamiento(arg) : null;
+      const tipo = d ? contenedorEnEsePunto(d.direccion, d.nombre.text) : null;
+      if (!d || !tipo) continue;
+      desplazadaEnAlguno = true;
+      findings.push({
+        startIndex: d.direccion.startIndex,
+        endIndex: d.direccion.endIndex,
+        message: mensajeContenedor(d, "memcpy()", acceso, tipo, consejoConDesplazamiento(d.direccion, d.nombre.text, tipo, acceso)),
+      });
+    }
+    if (desplazadaEnAlguno) continue;
 
     // &identificador como origen.
     if (arg1?.type === "pointer_expression" && arg1.childForFieldName("operator")?.type === "&") {

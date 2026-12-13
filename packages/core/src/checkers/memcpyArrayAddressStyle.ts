@@ -1,5 +1,12 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
+import {
+  arrayDeCEnEsePunto,
+  direccionConDesplazamiento,
+  elementoDelTipo,
+  mensajeArrayDeC,
+  mensajeStdArray,
+} from "./direccionConDesplazamiento";
 
 // Regla de ESTILO, no de bug: memcpy(&arr, ...) o memcpy(..., &arr, ...)
 // donde `arr` es un std::array es código correcto (comprobado: para
@@ -12,6 +19,14 @@ import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 // estudiante tenga que recordar cuáles son "seguros" con & y cuáles no.
 // El mensaje debe dejar claro que es una norma de estilo, NO un error de
 // comportamiento indefinido — sería falso decir lo segundo.
+//
+// SEGUNDA PARTE, que sí es un error: `&arr + k` como destino u origen, con un
+// std::array o con un array de C. El & se aplica antes que la suma, así que la
+// dirección queda fuera del array (ver direccionConDesplazamiento.ts). Con un
+// array de C, `&arr` sin desplazamiento no se marca, porque da la misma
+// dirección que `arr` y no hay ningún .data() que recomendar. Un parámetro
+// declarado como array (`char buf[10]`) es un puntero, y `&buf + k` es la
+// dirección del propio puntero desplazada: también se marca, con su mensaje.
 
 export interface Finding {
   startIndex: number;
@@ -59,6 +74,24 @@ export function findMemcpyArrayAddressStyleIssues(
       [arg0, "destino"],
       [arg1, "origen"],
     ] as const) {
+      const acceso = rol === "destino" ? "escribe" : "lee";
+      const desplazada = direccionConDesplazamiento(argNode);
+      if (desplazada) {
+        const { direccion, nombre } = desplazada;
+        let message: string | null = null;
+        const decl = declaracionVigente(direccion, nombre.text);
+        const tipo = decl ? textoDelTipo(decl) : "";
+        if (/^(std::)?array<.+>$/.test(tipo)) {
+          message = mensajeStdArray(desplazada, "memcpy()", acceso, elementoDelTipo(tipo));
+        } else {
+          const enC = arrayDeCEnEsePunto(nombre);
+          if (enC) message = mensajeArrayDeC(desplazada, "memcpy()", acceso, enC.forma, enC.elemento);
+        }
+        if (message) {
+          findings.push({ startIndex: direccion.startIndex, endIndex: direccion.endIndex, message });
+        }
+        continue;
+      }
       if (argNode.type !== "pointer_expression") continue;
       const target = argNode.childForFieldName("argument");
       if (!target || target.type !== "identifier") continue;

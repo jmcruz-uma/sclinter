@@ -2,6 +2,8 @@ import Parser from "web-tree-sitter";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 import { papelesDeLlamada } from "./funcionesDeES";
 import { quitarCasts } from "./estructurasEnLlamadas";
+import { direccionConDesplazamiento, mensajeContenedor } from "./direccionConDesplazamiento";
+import { consejoConDesplazamiento } from "./memcpyContainerAddressDestination";
 
 // Regla: en read/read_n/recv/recvfrom/write/write_n/send/sendto, y en los
 // métodos read, readsome y write de un flujo de C++ (el papel de cada
@@ -21,6 +23,9 @@ import { quitarCasts } from "./estructurasEnLlamadas";
 // std::array queda fuera de esta regla a propósito (mismo motivo que en
 // memcpy-direccion-contenedor: &arr == arr.data(), no es un bug) — ver
 // ioArrayAddressStyle.ts para la versión de estilo.
+//
+// También `&texto + k` como búfer, con su propio mensaje (ver la misma parte
+// en memcpyContainerAddressDestination.ts).
 
 export interface Finding {
   startIndex: number;
@@ -55,6 +60,22 @@ export function findIoContainerAddressIssues(
     const papeles = papelesDeLlamada(n);
     if (papeles && papeles.sentido !== "copia") {
       const arg = papeles.sentido === "lee" ? papeles.destino : papeles.origen;
+      const d = arg ? direccionConDesplazamiento(arg) : null;
+      const tipoDesplazado = d ? contenedorEnEsePunto(d.direccion, d.nombre.text) : null;
+      if (d && tipoDesplazado) {
+        const acceso = papeles.sentido === "lee" ? "escribe" : "lee";
+        findings.push({
+          startIndex: d.direccion.startIndex,
+          endIndex: d.direccion.endIndex,
+          message: mensajeContenedor(
+            d,
+            papeles.nombre,
+            acceso,
+            tipoDesplazado,
+            consejoConDesplazamiento(d.direccion, d.nombre.text, tipoDesplazado, acceso)
+          ),
+        });
+      }
       const buf = arg ? quitarCasts(arg) : null;
       if (arg && buf?.type === "pointer_expression" && buf.child(0)?.text === "&") {
         const target = buf.childForFieldName("argument");

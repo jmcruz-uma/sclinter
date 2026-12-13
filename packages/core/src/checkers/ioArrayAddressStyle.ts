@@ -1,6 +1,13 @@
 import Parser from "web-tree-sitter";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
-import { ES_COMPLETA } from "./funcionesDeES";
+import { ES_COMPLETA, papelesDeLlamada } from "./funcionesDeES";
+import {
+  arrayDeCEnEsePunto,
+  direccionConDesplazamiento,
+  elementoDelTipo,
+  mensajeArrayDeC,
+  mensajeStdArray,
+} from "./direccionConDesplazamiento";
 
 // Regla de ESTILO (no de bug), hermana de memcpy-array-direccion-estilo
 // pero para read/read_n/recv/recvfrom/write/write_n/send/sendto: pasar
@@ -16,6 +23,11 @@ import { ES_COMPLETA } from "./funcionesDeES";
 // `buffer.data()` sobre algo que no tiene .data(): un consejo que ni
 // siquiera compila. Ahora se resuelve la declaración VIGENTE en el punto de
 // uso (ver checkers/scopeResolution.ts) y se mira su tipo.
+//
+// SEGUNDA PARTE, que sí es un error: `&arr + k` como búfer, con un std::array
+// o con un array de C (ver la misma parte en memcpyArrayAddressStyle.ts). El
+// búfer y si la llamada lee o escribe en él los da papelesDeLlamada(), que
+// también reconoce los métodos read, readsome y write de los flujos.
 
 export interface Finding {
   startIndex: number;
@@ -39,7 +51,24 @@ export function findIoArrayAddressStyleIssues(
   const findings: Finding[] = [];
 
   function walk(n: Parser.SyntaxNode) {
-    if (n.type === "call_expression") {
+    const papeles = papelesDeLlamada(n);
+    const buferES =
+      papeles && papeles.sentido !== "copia" ? (papeles.sentido === "lee" ? papeles.destino : papeles.origen) : null;
+    const desplazada = buferES ? direccionConDesplazamiento(buferES) : null;
+    if (papeles && desplazada) {
+      const { direccion, nombre } = desplazada;
+      const acceso = papeles.sentido === "lee" ? "escribe" : "lee";
+      const decl = declaracionVigente(direccion, nombre.text);
+      const tipo = decl ? textoDelTipo(decl) : "";
+      let message: string | null = null;
+      if (/^(std::)?array<.+>$/.test(tipo)) {
+        message = mensajeStdArray(desplazada, papeles.nombre, acceso, elementoDelTipo(tipo));
+      } else {
+        const enC = arrayDeCEnEsePunto(nombre);
+        if (enC) message = mensajeArrayDeC(desplazada, papeles.nombre, acceso, enC.forma, enC.elemento);
+      }
+      if (message) findings.push({ startIndex: direccion.startIndex, endIndex: direccion.endIndex, message });
+    } else if (n.type === "call_expression") {
       const func = n.childForFieldName("function");
       const bare = func?.text.replace(/^.*::/, "");
       if (func && bare && IO_FUNCS.includes(bare)) {
