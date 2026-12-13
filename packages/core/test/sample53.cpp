@@ -473,3 +473,37 @@ void bien_reutiliza_y_guarda(int fd, std::ofstream &salida) {
     guarda(salida, buffer, sizeof(buffer));
     (void)ntohs(x);
 }
+
+// Dentro de un bucle, lo que está antes del memcpy se vuelve a ejecutar
+// después de él. Aquí sd no se lee más abajo, pero sí en la vuelta siguiente
+// (el read_n del principio), y el bucle no le escribe nada. AVISA en el memcpy.
+void invertido_en_bucle_lectura_en_la_vuelta_siguiente(int sd) {
+    std::array<uint8_t, 6> pdu;
+    while (true) {
+        if (read_n(sd, pdu.data(), pdu.size()) <= 0) break;
+        memcpy(pdu.data(), &sd, sizeof(uint32_t));
+    }
+}
+
+// Control: el bucle vuelve a escribir la variable antes de leerla en la vuelta
+// siguiente, así que esa lectura no recibe el valor que el memcpy no tocó.
+// CALLA.
+void invertido_en_bucle_con_escritura(int fd) {
+    std::array<uint8_t, 6> pdu;
+    uint32_t valor = 0;
+    while (true) {
+        valor = 7;
+        (void)write_n(fd, &valor, sizeof(valor));
+        if (read_n(fd, pdu.data(), pdu.size()) <= 0) break;
+        memcpy(pdu.data(), &valor, sizeof(valor));
+    }
+}
+
+// Control: la variable no se lee en ningún punto del bucle. CALLA.
+void invertido_en_bucle_sin_lectura(int fd, uint32_t valor) {
+    std::array<uint8_t, 6> pdu;
+    while (true) {
+        if (read_n(fd, pdu.data(), pdu.size()) <= 0) break;
+        memcpy(pdu.data(), &valor, sizeof(valor));
+    }
+}

@@ -57,6 +57,11 @@ import { asignacionesQueLlegan, BUCLES, desenvuelveConversion, rutaDe } from "./
 //           ser el destino de una llamada que escribe en él (`read_n(fd, &x,
 //           n)`, `f.read(...)`, `fread`, `memcpy(&x, ...)`, `scanf`) ni de una
 //           extracción `cin >> x`: todas escriben x.
+//           Si no hay ninguna lectura más abajo y el memcpy está dentro de un
+//           bucle, cuenta la lectura que hay en el bucle antes del memcpy,
+//           porque se ejecuta en la vuelta siguiente. Solo si el bucle no le
+//           escribe nada a la variable en ningún punto: así ninguna escritura
+//           puede quedar entre el memcpy y esa lectura.
 //
 //      (3c) La variable se declara sin inicializador, no es `static`, y su
 //           nombre no vuelve a aparecer entre la declaración y el memcpy (ni
@@ -683,6 +688,7 @@ export function findMemcpyInvertidoAlExtraerIssues(
                 .sort((a, b) => a.pos - b.pos);
               let seLeeDespues = false;
               let atravesDe = "";
+              let enLaVueltaSiguiente: number | null = null;
               if (posteriores.length > 0) {
                 const primera = posteriores[0].pos;
                 atravesDe = alias.get(posteriores[0].clave) ?? "";
@@ -692,6 +698,28 @@ export function findMemcpyInvertidoAlExtraerIssues(
                     e.pos < primera &&
                     !(primera >= e.nodo.startIndex && primera <= e.nodo.endIndex)
                 );
+              } else {
+                // Sin lectura más abajo, dentro de un bucle cuenta la de la
+                // vuelta siguiente: lo que está antes del memcpy en el bucle
+                // se vuelve a ejecutar después de él. Solo si el bucle no le
+                // escribe nada a la variable en ningún punto, porque entonces
+                // ninguna escritura puede quedar entre el memcpy y esa lectura.
+                let bucle: Parser.SyntaxNode | null = null;
+                for (let p = n.parent; p && p.id !== fn.id && !bucle; p = p.parent) {
+                  if (BUCLES.includes(p.type)) bucle = p;
+                }
+                if (bucle) {
+                  const enBucle = (q: number) => q >= bucle!.startIndex && q < bucle!.endIndex;
+                  const previas = susApariciones
+                    .filter((a) => enBucle(a.pos) && a.pos < inicio && !datos.ligadas.has(a.pos))
+                    .sort((a, b) => a.pos - b.pos);
+                  if (previas.length > 0 && !susEscrituras.some((e) => enBucle(e.pos))) {
+                    seLeeDespues = true;
+                    atravesDe = alias.get(previas[0].clave) ?? "";
+                    enLaVueltaSiguiente =
+                      fn.tree.rootNode.descendantForIndex(previas[0].pos).startPosition.row + 1;
+                  }
+                }
               }
 
               // (3c) la variable no tiene ningún valor: se declara sin
@@ -720,8 +748,10 @@ export function findMemcpyInvertidoAlExtraerIssues(
                   ? `${escalar} es un parámetro por referencia que esta función tenía que ` +
                   `rellenar, así que quien la llamó se quedará sin ese valor`
                   : seLeeDespues
-                    ? `${escalar} se usa justo después` +
-                    (atravesDe ? ` a través de ${atravesDe}` : ",") +
+                    ? (enLaVueltaSiguiente !== null
+                      ? `${escalar} se vuelve a usar en la siguiente vuelta del bucle, en la línea ` +
+                        `${enLaVueltaSiguiente}` + (atravesDe ? ` a través de ${atravesDe}` : "") + `,`
+                      : `${escalar} se usa justo después` + (atravesDe ? ` a través de ${atravesDe}` : ",")) +
                     ` como si este memcpy() la hubiera rellenado`
                     : `${escalar} se declara pero nunca se le ha asignado ningún valor, por ` +
                     `lo tanto lo que se copia no tiene sentido`;
