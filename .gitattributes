@@ -12,3 +12,6 @@
 # Normaliza el resto a LF en el repositorio, independientemente del
 # sistema operativo de quien haga el commit.
 * text=auto eol=lf
+# sample71 mezcla a propósito finales de línea \n, \r\n y \r suelto para
+# probar la numeración de líneas del informe: git no debe normalizarlo.
+packages/core/test/sample71.cpp -text

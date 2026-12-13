@@ -40,7 +40,10 @@ export function buildReport(
   for (const rule of rules) {
     for (const f of rule.run(tree, language)) {
       const before = code.slice(0, f.startIndex);
-      const line = before.split("\n").length;
+      // Se cuentan los tres finales de línea (\r\n, \n y un \r suelto), como
+      // hacen los editores, para que el número coincida con el que ve quien
+      // abre el fichero aunque mezcle finales de línea.
+      const line = before.split(/\r\n|\r|\n/).length;
       findings.push({
         ruleId: rule.id,
         codigo: codigoDe(rule.id),
