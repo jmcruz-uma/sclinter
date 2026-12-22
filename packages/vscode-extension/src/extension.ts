@@ -9,6 +9,9 @@ let diagnostics: vscode.DiagnosticCollection;
 // Si una regla falla, el mensaje sale una sola vez por sesión: el mismo fallo
 // se repetiría en cada guardado.
 let falloMostrado = false;
+// La versión de cada documento que ya se ha analizado, para no repetir el
+// análisis cuando varios sucesos seguidos hablan del mismo cambio.
+const analizadas = new WeakMap<vscode.TextDocument, number>();
 
 const LANGUAGES_SOPORTADAS = new Set(["cpp", "c"]);
 
@@ -37,9 +40,14 @@ function reglasDesactivadas(document: vscode.TextDocument): string[] {
 }
 
 function revisarDocumento(document: vscode.TextDocument): void {
-  if (!LANGUAGES_SOPORTADAS.has(document.languageId)) return;
+  if (!LANGUAGES_SOPORTADAS.has(document.languageId)) {
+    // Puede tener avisos de antes, si se le acaba de cambiar el lenguaje.
+    diagnostics.delete(document.uri);
+    return;
+  }
   if (!parser || !cppLanguage) return;
 
+  analizadas.set(document, document.version);
   const code = document.getText();
   const tree = parser.parse(code);
 
@@ -86,6 +94,96 @@ function revisarDocumento(document: vscode.TextDocument): void {
   diagnostics.set(document.uri, diagnosticosDelFichero);
 }
 
+/** Quita los avisos que dejan de ser ciertos sin que nadie guarde el fichero en
+ * VS Code: porque se borra, se renombra o cambia desde fuera (con git, desde la
+ * terminal o con otro editor). Los de un fichero que solo se cierra se
+ * conservan, como hace VS Code con los errores de compilar. */
+function mantenerAvisosAlDia(context: vscode.ExtensionContext, parserListo: Promise<void>): void {
+  const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // Los ficheros que hay que volver a analizar esperan en una cola y se
+  // atienden de uno en uno, con una pausa entre ellos: un cambio de rama de git
+  // puede modificar muchos a la vez, y analizarlos seguidos bloquearía el
+  // proceso que sclinter comparte con las demás extensiones.
+  const cola = new Map<string, vscode.Uri>();
+  let atendiendo = false;
+
+  async function atenderCola(): Promise<void> {
+    if (atendiendo) return;
+    atendiendo = true;
+    await parserListo;
+    await pausa(300); // para juntar los sucesos seguidos de un mismo fichero
+    for (const [clave, uri] of cola) {
+      cola.delete(clave);
+      let document: vscode.TextDocument;
+      try {
+        // Si no estaba abierto, al abrirlo lo analiza onDidOpenTextDocument.
+        document = await vscode.workspace.openTextDocument(uri);
+      } catch {
+        diagnostics.delete(uri); // ya no existe o no se puede leer
+        continue;
+      }
+      await pausa(20);
+      if (document.isDirty || analizadas.get(document) === document.version) continue;
+      try {
+        revisarDocumento(document);
+      } catch (error) {
+        console.error("Error interno de sclinter al revisar un fichero:", error);
+      }
+    }
+    atendiendo = false;
+  }
+
+  function encolar(uri: vscode.Uri): void {
+    cola.set(uri.toString(), uri);
+    void atenderCola();
+  }
+
+  /** Quita los avisos de un fichero, o los de todos los de una carpeta. */
+  function olvidar(uri: vscode.Uri): void {
+    const suyos: vscode.Uri[] = [];
+    diagnostics.forEach((u) => {
+      if (u.path === uri.path || u.path.startsWith(uri.path + "/")) suyos.push(u);
+    });
+    for (const u of suyos) diagnostics.delete(u);
+  }
+
+  const abierto = (uri: vscode.Uri) =>
+    vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+
+  // VS Code ya vigila por su cuenta las carpetas abiertas; esto solo se apunta
+  // a sus sucesos. No añade carpetas ni consulta el disco.
+  const vigia = vscode.workspace.createFileSystemWatcher("**/*");
+  context.subscriptions.push(
+    vigia,
+    vigia.onDidDelete(olvidar),
+    vigia.onDidChange((uri) => {
+      if (diagnostics.get(uri)?.length) encolar(uri);
+    }),
+    // Un fichero abierto que se borra y se vuelve a crear, como hacen algunos
+    // programas al guardar: al borrarse ha perdido sus avisos.
+    vigia.onDidCreate((uri) => {
+      const document = abierto(uri);
+      if (!document) return;
+      analizadas.delete(document);
+      encolar(uri);
+    }),
+    // Lo que se borra o se renombra dentro de VS Code se sabe al momento.
+    vscode.workspace.onDidDeleteFiles((e) => e.files.forEach(olvidar)),
+    vscode.workspace.onDidRenameFiles((e) => e.files.forEach((f) => olvidar(f.oldUri))),
+    // Un documento que cambia y queda sin cambios por guardar se ha recargado
+    // del disco. Mientras se escribe no se analiza nada.
+    vscode.workspace.onDidChangeTextDocument(({ document }) => {
+      if (!document.isDirty && LANGUAGES_SOPORTADAS.has(document.languageId)) encolar(document.uri);
+    }),
+    // Fuera de una carpeta abierta no hay vigilancia, así que los avisos de un
+    // fichero suelto podrían quedarse antiguos: se quitan al cerrarlo.
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (!vscode.workspace.getWorkspaceFolder(document.uri)) diagnostics.delete(document.uri);
+    })
+  );
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   diagnostics = vscode.languages.createDiagnosticCollection("sclinter");
   context.subscriptions.push(diagnostics);
@@ -125,6 +223,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       revisarDocumento(editor.document);
     })
   );
+
+  mantenerAvisosAlDia(context, parserListo);
 
   // Al cambiar las reglas desactivadas, se revisan de nuevo los ficheros
   // abiertos para que el cambio se vea sin tener que guardarlos.
