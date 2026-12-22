@@ -1,22 +1,19 @@
 # sclinter
 
-Extensión de VS Code que integra un catálogo de errores típicos de la asignatura
-Software de Comunicaciones (ETSI Telecomunicación, UMA) directamente en el editor.
+Extensión de VS Code que integra un catálogo de reglas sobre errores típicos de la asignatura Software de Comunicaciones (ETSI Telecomunicación, UMA) directamente en el editor.
 
 ## Qué hace
 
 Al **guardar** o **abrir** un fichero `.c`/`.cpp`, subraya en amarillo
-(como aviso, nunca como error) cualquiera de los patrones del
-catálogo: desde `sizeof(puntero)` hasta el orden de los extremos de una
-tubería, pasando por el manejo correcto de `htons`/`ntohs`/`byteswap`.
+(como aviso) los incumplimientos que detecta de las reglas del catálogo, como el `sizeof(puntero)`, el uso incorrecto de los extremos de una tubería o el manejo incorrecto de `byteswap`/`htons`/`ntohs`, entre otros muchos.
 
-También puedes forzar una revisión manual con la paleta de comandos
+También se puede forzar una revisión manual con la paleta de comandos
 (`Ctrl+Shift+P` → "sclinter: revisar este fichero ahora").
 
 ## Aviso
 
-Un linter no es un compilador ni ejecuta el código: solo busca patrones
-conocidos. Puede dar algún falso positivo (marcar algo correcto) o
+Un linter no es un compilador ni ejecuta el código. Solo busca patrones
+conocidos, así que puede dar algún falso positivo (marcar algo correcto) o
 pasar por alto un fallo. Tómalo como una ayuda, no como una garantía.
 
 ## Instalación
