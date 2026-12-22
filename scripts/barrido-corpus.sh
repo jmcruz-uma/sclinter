@@ -26,6 +26,8 @@ COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "desconocido")
 COMMIT_LARGO=$(git rev-parse HEAD 2>/dev/null || echo "desconocido")
 VERSION_SCLINTER=$(node packages/cli/out/bin/check.js --version)
 TMP=$(mktemp)
+ERRORES=$(mktemp)
+trap 'rm -f "$TMP" "$ERRORES"' EXIT
 
 # Todos los ficheros en una sola orden: el analizador se pone en marcha una
 # vez. La cabecera de cada informe nombra el fichero tal como se pasó, y se
@@ -34,7 +36,7 @@ mapfile -t FICHEROS < <(find "$@" \( -name '*.c' -o -name '*.cpp' \) | sort)
 if [ "${#FICHEROS[@]}" -eq 0 ]; then
   echo "No hay ficheros .c/.cpp en: $CORPUS" >&2; exit 1
 fi
-node packages/cli/out/bin/check.js "${FICHEROS[@]}" 2>/dev/null \
+node packages/cli/out/bin/check.js "${FICHEROS[@]}" 2>"$ERRORES" \
   | sed -n -e 's/^=== sclinter [^ ]* · informe sobre \(.*\) ===$/### \1/p' -e '/^  \[línea/p' > "$TMP"
 
 # Si la herramienta fallara a mitad, faltarían informes y el baseline estaría
@@ -42,7 +44,15 @@ node packages/cli/out/bin/check.js "${FICHEROS[@]}" 2>/dev/null \
 INFORMES=$(grep -c '^### ' "$TMP")
 if [ "$INFORMES" -ne "${#FICHEROS[@]}" ]; then
   echo "Error: ${#FICHEROS[@]} ficheros pero $INFORMES informes; el baseline no se escribe." >&2
-  rm -f "$TMP"; exit 1
+  exit 1
+fi
+
+# Si falla una regla, el informe sale con los avisos de las demás: el baseline
+# estaría incompleto aunque no falte ningún informe.
+if grep -q '^Error interno de sclinter' "$ERRORES"; then
+  grep '^Error interno de sclinter' "$ERRORES" >&2
+  echo "Error: hay reglas que no se han podido aplicar; el baseline no se escribe." >&2
+  exit 1
 fi
 
 TOTAL=$(grep -c '^  \[línea' "$TMP")
@@ -62,5 +72,4 @@ TOTAL=$(grep -c '^  \[línea' "$TMP")
   sed -n 's/^  \[línea [0-9]*\] (\([^)]*\)).*/\1/p' "$TMP" | sort | uniq -c | sort -rn | sed 's/^/# /'
   cat "$TMP"
 } > "$SALIDA"
-rm -f "$TMP"
 echo "Escrito $SALIDA — $TOTAL avisos"

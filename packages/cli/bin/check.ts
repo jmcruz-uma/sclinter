@@ -107,9 +107,12 @@ async function main() {
 
   // La gramática se carga una sola vez para todos los ficheros. Cada fichero
   // pedido tiene su informe, también el que no se puede leer, que se marca
-  // como sin analizar; en ese caso el código de salida será 1. Los avisos
-  // nunca cambian el código de salida: no bloquean nada.
+  // como sin analizar; en ese caso el código de salida será 1. También lo será
+  // si alguna regla falla por un error interno, aunque el informe salga con los
+  // avisos de las demás. Los avisos nunca cambian el código de salida: no
+  // bloquean nada.
   let ilegibles = 0;
+  let conFallos = 0;
   ficheros.forEach((fichero, i) => {
     if (i > 0) console.log("");
     let code: string;
@@ -124,17 +127,23 @@ async function main() {
     const isC = path.extname(fichero).toLowerCase() === ".c";
     // El árbol ocupa memoria de WebAssembly, que no se libera sola: sin esto se
     // acumularían los de todos los ficheros de la orden.
+    const fallidas: string[] = [];
+    const alFallar = (codigo: string, error: unknown) => {
+      fallidas.push(codigo);
+      console.error(`Error interno de sclinter en la regla ${codigo}, con ${fichero}: ${error}`);
+    };
     let findings: ReportFinding[];
     try {
-      findings = buildReport(code, tree, Cpp, { isC, desactivadas });
+      findings = buildReport(code, tree, Cpp, { isC, desactivadas, alFallar });
     } finally {
       tree.delete();
     }
+    if (fallidas.length > 0) conFallos++;
     // La cabecera nombra el fichero tal como se escribió en la orden, para
     // que con varios ficheros cada informe se pueda atribuir sin ambigüedad.
-    console.log(formatReport(fichero, findings, desactivadas));
+    console.log(formatReport(fichero, findings, desactivadas, fallidas));
   });
-  if (ilegibles > 0) process.exitCode = 1;
+  if (ilegibles > 0 || conFallos > 0) process.exitCode = 1;
 }
 
 main().catch((err) => {

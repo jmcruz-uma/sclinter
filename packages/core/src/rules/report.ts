@@ -1,5 +1,5 @@
 import Parser from "web-tree-sitter";
-import { RULES } from "./index";
+import { Rule, RULES } from "./index";
 import { codigoDe } from "./codigos";
 import { VERSION } from "../version";
 
@@ -8,16 +8,36 @@ import { VERSION } from "../version";
  *    de C++.
  *  - `desactivadas`: códigos de regla (`SC41`) que no se aplican. Las reglas
  *    desactivadas no llegan a ejecutarse. La validación de los códigos la hace
- *    quien llama (CLI o extensión); aquí un código desconocido no tiene efecto. */
+ *    quien llama (CLI o extensión); aquí un código desconocido no tiene efecto.
+ *  - `alFallar`: se llama con el código de cada regla que lanza una excepción,
+ *    y el análisis sigue con las demás. Sin él, la excepción llega a quien
+ *    llama, para que un fallo no pase nunca inadvertido. */
 export interface OpcionesDeInforme {
   isC?: boolean;
   desactivadas?: readonly string[];
+  alFallar?: (codigo: string, error: unknown) => void;
 }
 
 /** Las reglas que se aplican con estas opciones. */
 function reglasAplicables(opts: OpcionesDeInforme) {
   const fuera = new Set(opts.desactivadas ?? []);
   return RULES.filter((r) => !(opts.isC && r.cppOnly) && !fuera.has(codigoDe(r.id)));
+}
+
+/** Los avisos de una regla, o ninguno si falla (ver `alFallar`). */
+function ejecutar(
+  rule: Rule,
+  tree: Parser.Tree,
+  language: Parser.Language,
+  opts: OpcionesDeInforme
+): ReturnType<Rule["run"]> {
+  try {
+    return rule.run(tree, language);
+  } catch (error) {
+    if (!opts.alFallar) throw error;
+    opts.alFallar(codigoDe(rule.id), error);
+    return [];
+  }
 }
 
 export interface ReportFinding {
@@ -38,7 +58,7 @@ export function buildReport(
   const rules = reglasAplicables(opts);
 
   for (const rule of rules) {
-    for (const f of rule.run(tree, language)) {
+    for (const f of ejecutar(rule, tree, language, opts)) {
       const before = code.slice(0, f.startIndex);
       // Se cuentan los tres finales de línea (\r\n, \n y un \r suelto), como
       // hacen los editores, para que el número coincida con el que ve quien
@@ -79,7 +99,7 @@ export function buildRangedReport(
   const rules = reglasAplicables(opts);
 
   for (const rule of rules) {
-    for (const f of rule.run(tree, language)) {
+    for (const f of ejecutar(rule, tree, language, opts)) {
       findings.push({
         ruleId: rule.id,
         codigo: codigoDe(rule.id),
@@ -100,10 +120,19 @@ function enumeracion(codigos: readonly string[]): string {
   return `${codigos.slice(0, -1).join(", ")} y ${codigos[codigos.length - 1]}`;
 }
 
+/** Lo que se dice cuando alguna regla falla. El error es «interno» para que
+ * nadie crea que está en el código que se analiza. */
+export function mensajeReglasFallidas(codigos: readonly string[]): string {
+  return codigos.length === 1
+    ? `La regla ${codigos[0]} no se ha podido aplicar a este fichero por un error interno de sclinter.`
+    : `Las reglas ${enumeracion(codigos)} no se han podido aplicar a este fichero por un error interno de sclinter.`;
+}
+
 export function formatReport(
   fileName: string,
   findings: ReportFinding[],
-  desactivadas: readonly string[] = []
+  desactivadas: readonly string[] = [],
+  fallidas: readonly string[] = []
 ): string {
   const lines: string[] = [];
   lines.push(`=== sclinter ${VERSION} · informe sobre ${fileName} ===`);
@@ -115,6 +144,7 @@ export function formatReport(
         : `Este análisis no aplica las reglas ${enumeracion(lista)}.`
     );
   }
+  if (fallidas.length > 0) lines.push(mensajeReglasFallidas([...fallidas].sort()));
   lines.push("");
 
   if (findings.length === 0) {
