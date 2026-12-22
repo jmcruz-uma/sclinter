@@ -47,7 +47,7 @@
     "package": "node scripts/package-isolated.js"
   },
   "dependencies": {
-    "web-tree-sitter": "0.24.4"
+    "web-tree-sitter": "0.24.7"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

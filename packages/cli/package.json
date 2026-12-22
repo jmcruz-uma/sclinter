@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@sclinter/core": "*",
-    "web-tree-sitter": "0.24.4"
+    "web-tree-sitter": "0.24.7"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

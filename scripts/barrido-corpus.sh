@@ -56,7 +56,7 @@ TOTAL=$(grep -c '^  \[línea' "$TMP")
   echo "#"
   echo "# Corpus:   $CORPUS ($(grep -c '^### ' "$TMP") ficheros .c/.cpp)"
   echo "# Total:    $TOTAL avisos"
-  echo "# Gramática: web-tree-sitter@0.24.4 + tree-sitter-cpp@0.23.4"
+  echo "# Gramática: web-tree-sitter@0.24.7 + tree-sitter-cpp@0.23.4"
   echo "#"
   echo "# Desglose por regla:"
   sed -n 's/^  \[línea [0-9]*\] (\([^)]*\)).*/\1/p' "$TMP" | sort | uniq -c | sort -rn | sed 's/^/# /'
