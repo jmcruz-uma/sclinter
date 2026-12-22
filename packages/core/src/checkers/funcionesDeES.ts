@@ -6,16 +6,16 @@ import Parser from "web-tree-sitter";
 // literal, y todas conocían `read_n`/`write_n` pero casi ninguna la variante
 // sin guion bajo. En el uso real esa variante NO es
 // una manía aislada: `readn`/`writen` aparece en 126 de los 233 ficheros de
-// las pruebas y en 54 de los 92 de las pruebas, mientras que la referencia que
-// se reparte declara `read_n`. Se midió el coste renombrando una copia del
+// un conjunto de pruebas y en 54 de los 92 de otro, mientras que la referencia
+// que se reparte declara `read_n`. Se midió el coste renombrando una copia del
 // conjunto de pruebas y volviendo a barrer: 10 detecciones reales perdidas (lecturas sobre
 // `&std::string`, `.size()` de arrays de `int`/`uint32_t` como número de
 // bytes, `&array` en E/S) y 4 avisos que salían con el diagnóstico de
 // normativa en vez del mecánico, que es el preciso.
 //
 // La decisión anterior fue no perseguir la variante "porque es problema del
-// alumno por renombrar la referencia". Con las pruebas y las pruebas delante
-// (6% y 8% de los ficheros) era razonable; con más de la mitad
+// alumno por renombrar la referencia". Con los dos primeros conjuntos de
+// pruebas, donde era minoritaria, era razonable; con más de la mitad
 // escribiéndolo así, ya no. Es probable que en algún laboratorio se repartiera
 // una referencia con esos nombres.
 //

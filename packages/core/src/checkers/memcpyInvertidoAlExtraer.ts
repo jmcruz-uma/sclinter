@@ -11,7 +11,7 @@ import { asignacionesQueLlegan, BUCLES, desenvuelveConversion, rutaDe } from "./
 // machacan con lo que hubiera en la variable.
 //
 // El informe de corrección manual de las pruebas lo marca [crítico] en SIETE
-// alumnos (007, 016, 031, 043, 046, 070, 071), once ficheros. Hasta ahora solo
+// alumnos, once ficheros. Hasta ahora solo
 // se cazaba de refilón: `byteswap-uso-local-incorrecto` avisaba en algunas de
 // esas líneas hablando del orden de bytes, que no es la causa.
 //
@@ -89,7 +89,7 @@ import { asignacionesQueLlegan, BUCLES, desenvuelveConversion, rutaDe } from "./
 // MEDIDO sobre el conjunto de pruebas: 25 sitios en 11 ficheros, que
 // son EXACTAMENTE los once que el informe manual marca como memcpy invertido.
 // Cero avisos fuera de esa lista, cero en las soluciones del profesor, cero en
-// las pruebas y las pruebas (ahí el patrón no aparece).
+// los otros dos conjuntos de pruebas (ahí el patrón no aparece).
 //
 // LÍMITES ACEPTADOS:
 //  - Solo `&identificador` como origen para la forma del escalar; `&pdu.campo`
