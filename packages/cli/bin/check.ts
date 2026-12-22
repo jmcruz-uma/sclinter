@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   VERSION,
+  ReportFinding,
   buildReport,
   catalogoPublico,
   codigosValidos,
@@ -121,7 +122,14 @@ async function main() {
     }
     const tree = parser.parse(code);
     const isC = path.extname(fichero).toLowerCase() === ".c";
-    const findings = buildReport(code, tree, Cpp, { isC, desactivadas });
+    // El árbol ocupa memoria de WebAssembly, que no se libera sola: sin esto se
+    // acumularían los de todos los ficheros de la orden.
+    let findings: ReportFinding[];
+    try {
+      findings = buildReport(code, tree, Cpp, { isC, desactivadas });
+    } finally {
+      tree.delete();
+    }
     // La cabecera nombra el fichero tal como se escribió en la orden, para
     // que con varios ficheros cada informe se pueda atribuir sin ambigüedad.
     console.log(formatReport(fichero, findings, desactivadas));

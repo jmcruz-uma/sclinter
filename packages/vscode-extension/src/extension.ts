@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
 import Parser from "web-tree-sitter";
-import { buildRangedReport } from "./rules/report";
+import { buildRangedReport, RangedFinding } from "./rules/report";
 
 let parser: Parser | undefined;
 let cppLanguage: Parser.Language | undefined;
@@ -45,7 +45,15 @@ function revisarDocumento(document: vscode.TextDocument): void {
   // sea cual sea el modo de lenguaje que el estudiante fuerce manualmente
   // en el editor — el compilador real manda, no la vista del editor.
   const isC = path.extname(document.fileName).toLowerCase() === ".c";
-  const findings = buildRangedReport(tree, cppLanguage, { isC, desactivadas: reglasDesactivadas(document) });
+  // El árbol vive en la memoria de WebAssembly, que el recolector de basura no
+  // limpia: hay que liberarlo a mano en cada análisis, también si una regla
+  // falla. Los avisos solo llevan textos y posiciones, así que no lo necesitan.
+  let findings: RangedFinding[];
+  try {
+    findings = buildRangedReport(tree, cppLanguage, { isC, desactivadas: reglasDesactivadas(document) });
+  } finally {
+    tree.delete();
+  }
 
   const diagnosticosDelFichero: vscode.Diagnostic[] = findings.map((f) => {
     const range = new vscode.Range(
