@@ -1,0 +1,32 @@
+[línea 44] (SC45) No se comprueba el valor que devuelve bind(). Si bind() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 45] (SC45) No se comprueba el valor que devuelve listen(). Si listen() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 47] (SC45) No se comprueba el valor que devuelve write_n(). Si write_n() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 48] (SC45) No se comprueba el valor que devuelve read_n(). Si read_n() falla, devuelve -1, y el programa sigue como si hubiera ido bien. Además, ese valor dice cuántos bytes se han leído, y 0 significa que el otro extremo ha cerrado.
+[línea 54] (SC45) El resultado de socket() no se guarda, así que no se puede comprobar si ha fallado ni usar el descriptor que devuelve.
+[línea 55] (SC45) El resultado de accept() no se guarda, así que no se puede comprobar si ha fallado, ni usar ni cerrar el socket de datos.
+[línea 60] (SC45) El valor que devuelve bind() se guarda en resultado, pero resultado no se consulta nunca. Si bind() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 66] (SC45) El valor que devuelve bind() se guarda en resultado, pero resultado no se consulta nunca. Si bind() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 76] (SC45) El valor que devuelve bind() se guarda en r, pero en la línea 77 se sustituye por otro sin haberlo consultado. Si bind() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 83] (SC45) No se comprueba el valor que devuelve write(). Si write() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 88] (SC45) El resultado de open() no se guarda, así que no se puede comprobar si ha fallado ni usar el descriptor que devuelve.
+[línea 121] (SC61) Se usa tuberia_de_senales[1] aquí, pero en todo el programa no se llama a pipe() con tuberia_de_senales ni se le da valor de ninguna otra forma. Como es una variable global, sus dos elementos valen 0, que es el descriptor de la entrada estándar, no el de ninguna tubería.
+[línea 128] (SC51) No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos queden zombies.
+[línea 128] (SC56) El resultado de fork() no se guarda, así que no se puede comprobar si ha fallado ni distinguir al padre del hijo, y los dos procesos ejecutan el mismo código a partir de aquí.
+[línea 133] (SC56) El resultado de fork() se compara sin guardarlo, así que el padre se queda sin el identificador del hijo y no podrá esperarlo con waitpid() ni enviarle señales con kill().
+[línea 141] (SC51) No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos queden zombies.
+[línea 141] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se consulta nunca, así que no se comprueba si fork() ha fallado y padre e hijo ejecutan el mismo código.
+[línea 158] (SC62) No se comprueba el valor que devuelve pipe(). Si pipe() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 159] (SC62) No se comprueba el valor que devuelve mkfifo(). Si mkfifo() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 211] (SC45) El valor que devuelve read() se guarda en n, pero n no se consulta nunca. Si read() falla, devuelve -1, y el programa sigue como si hubiera ido bien. Además, ese valor dice cuántos bytes se han leído, y 0 significa que el otro extremo ha cerrado.
+[línea 223] (SC45) El valor que devuelve listen() se guarda en resultado, pero resultado ya no se vuelve a consultar después de esta línea. Si listen() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 236] (SC45) El valor que devuelve listen() se guarda en resultado, pero resultado ya no se vuelve a consultar después de esta línea. Si listen() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 247] (SC56) El valor que devuelve fork() se guarda en pid, pero pid ya no se vuelve a consultar después de esta línea, así que no se comprueba si fork() ha fallado y padre e hijo ejecutan el mismo código.
+[línea 318] (SC45) El valor que devuelve bind() se guarda en r, pero en la línea 319 se sustituye por otro sin haberlo consultado. Si bind() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 319] (SC45) El valor que devuelve listen() se guarda en r, pero r ya no se vuelve a consultar después de esta línea. Si listen() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 326] (SC45) El valor que devuelve socket() se guarda en sd, pero sd no se compara nunca con -1, así que no se comprueba si socket() ha fallado. Si falla, sd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 334] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
+[línea 344] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
+[línea 355] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
+[línea 364] (SC45) El valor que devuelve accept() se guarda en c, pero c no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, c vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 429] (SC56) No se comprueba el valor que devuelve setitimer(). Si setitimer() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 443] (SC56) No se comprueba el valor que devuelve system(). Si system() falla, devuelve -1, y el programa sigue como si hubiera ido bien.

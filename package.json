@@ -22,6 +22,7 @@
     "sync:extension": "node packages/vscode-extension/scripts/sync-core.js",
     "build:extension": "npm run build:core && npm run sync:extension && npm run build --workspace=packages/vscode-extension",
     "package:extension": "npm run build:extension && npm run package --workspace=packages/vscode-extension",
-    "test:regression": "npm run build:core && npm run build:cli && node scripts/run-regression.js"
+    "test:regression": "npm run build:core && npm run build:cli && node scripts/run-regression.js",
+    "test:actualizar": "npm run build:core && npm run build:cli && node scripts/run-regression.js --actualizar"
   }
 }

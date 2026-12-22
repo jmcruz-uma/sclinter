@@ -1,0 +1,2 @@
+[línea 20] (SC60) fd_pipe[0] es el extremo de LECTURA de la tubería. Para escribir con write_n() se usa fd_pipe[1].
+[línea 26] (SC60) fd_pipe[1] es el extremo de ESCRITURA de la tubería. Para leer con read_n() se usa fd_pipe[0].

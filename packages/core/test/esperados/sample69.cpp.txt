@@ -1,0 +1,5 @@
+[línea 55] (SC32) sizeof(texto) da el tamaño del objeto std::string (su representación interna, no su contenido). Usa texto.size() para el número de elementos/bytes de contenido.
+[línea 62] (SC32) sizeof(copia) da el tamaño del objeto std::vector<uint8_t> (su representación interna, no su contenido). Usa copia.size() para el número de elementos/bytes de contenido.
+[línea 70] (SC32) sizeof(dos) da el tamaño del objeto std::string (su representación interna, no su contenido). Usa dos.size() para el número de elementos/bytes de contenido.
+[línea 84] (SC32) sizeof(s) da el tamaño del objeto std::string (su representación interna, no su contenido). Usa s.size() para el número de elementos/bytes de contenido.
+[línea 92] (SC32) sizeof(r) da el tamaño del objeto std::string (su representación interna, no su contenido). Usa r.size() para el número de elementos/bytes de contenido.

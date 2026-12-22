@@ -1,0 +1,11 @@
+[línea 12] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 15] (SC40) aux (alias de sd) es el socket de conexión, no el socket de datos que habla con un cliente concreto. Revisa qué descriptor le corresponde a read() aquí.
+[línea 37] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 38] (SC40) sd es el socket de conexión, y manejar_conexion() lo usa para leer o escribir (línea 32). Para hablar con el cliente se usa el socket de datos devuelto por accept().
+[línea 67] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 79] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 93] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 95] (SC40) sd es el socket de conexión, y responder_con_copia() lo usa para leer o escribir (línea 88). Para hablar con el cliente se usa el socket de datos devuelto por accept().
+[línea 105] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 107] (SC40) sd es el socket de conexión, y atender_cliente() lo usa para leer o escribir (línea 88). Para hablar con el cliente se usa el socket de datos devuelto por accept().
+[línea 116] (SC60) fd_lectura es un alias de mi_pipe[0], el extremo de LECTURA de la tubería. Para escribir con write_n() hace falta el extremo de escritura.

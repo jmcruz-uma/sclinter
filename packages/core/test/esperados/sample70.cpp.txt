@@ -1,0 +1,18 @@
+[línea 43] (SC17) recvfrom() podría escribir hasta 32 bytes en &ip, pero ip es un uint32_t y solo ocupa 4. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 49] (SC17) read() podría escribir hasta 32 bytes en &ip, pero ip es un uint32_t y solo ocupa 4. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 54] (SC17) read_n() podría escribir hasta 2 bytes en &longitud, pero longitud es un uint8_t y solo ocupa 1. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 60] (SC17) memcpy() podría leer hasta 2 bytes de &id, pero id es un uint8_t y solo ocupa 1. Eso leería fuera de la memoria asignada, en una zona que no le corresponde.
+[línea 66] (SC17) write() podría leer hasta 20 bytes de buf, pero buf es un char[10] y solo ocupa 10. Eso leería fuera de la memoria asignada, en una zona que no le corresponde.
+[línea 72] (SC17) read() podría escribir hasta 8 bytes en &p.info, pero p.info es un uint32_t y solo ocupa 4. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 73] (SC17) read() podría escribir hasta 2 bytes en &q->tipo, pero q->tipo es un uint8_t y solo ocupa 1. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 78] (SC17) read() podría escribir hasta 4 bytes en &(*p), pero *p es un uint16_t y solo ocupa 2. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 84] (SC17) read() podría escribir hasta 6 bytes en &campos[2], pero campos es un uint16_t[4] y desde campos[2] solo quedan 4. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 90] (SC17) read() podría escribir hasta 20 bytes en tabla[1], pero tabla[1] es un char[10] y solo ocupa 10. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 96] (SC17) recv() podría escribir hasta 10 bytes en datos.data(), pero datos es un std::array<uint8_t, 6> y solo ocupa 6. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 102] (SC17) read() podría escribir hasta 48 bytes en &p, pero p es un pdu y solo ocupa 8. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 109] (SC17) write() podría leer hasta 6 bytes de &par, pero par es un par_t y solo ocupa 4. Eso leería fuera de la memoria asignada, en una zona que no le corresponde.
+[línea 110] (SC17) write() podría leer hasta 24 bytes de varias, pero varias es un pdu[2] y solo ocupa 16. Eso leería fuera de la memoria asignada, en una zona que no le corresponde.
+[línea 152] (SC11) &s es un sin_comprobar y se recibe o se lee entero con read(). El compilador puede meter bytes de relleno entre sus campos, así que sizeof(sin_comprobar) puede no coincidir con los N bytes que debe ocupar el mensaje. Recibe o lee los campos uno a uno, o añade static_assert(sizeof(sin_comprobar) == N) tras la definición de sin_comprobar, que hace que el programa no compile si su tamaño no es exactamente N bytes.
+[línea 166] (SC17) entrada.read() podría escribir hasta 32 bytes en &ip, pero ip es un uint32_t y solo ocupa 4. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.
+[línea 167] (SC17) salida.write() podría leer hasta 8 bytes de &seq, pero seq es un uint16_t y solo ocupa 2. Eso leería fuera de la memoria asignada, en una zona que no le corresponde.
+[línea 174] (SC17) read() podría escribir hasta 32 bytes en &ip, pero ip es un uint32_t y solo ocupa 4. Eso desbordaría la memoria asignada, corrompiendo una zona que no le corresponde.

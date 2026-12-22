@@ -1,0 +1,13 @@
+[línea 20] (SC31) Se compara argc con 2 en esta función, lo que como mucho garantiza argv[0]..argv[1]. Aquí se accede a argv[2], fuera de lo comprobado.
+[línea 45] (SC31) Se compara argc con 2 en esta función, lo que como mucho garantiza argv[0]..argv[1]. Aquí se accede a argv[4], fuera de lo comprobado.
+[línea 54] (SC31) Se compara argc con 2 en esta función, lo que como mucho garantiza argv[0]..argv[1]. Aquí se accede a argv[2], fuera de lo comprobado.
+[línea 64] (SC31) Se accede a argv[1] sin comprobar que se hayan recibido suficientes argumentos. Para evitar leer memoria fuera de argv, chequea siempre primero el valor de argc.
+[línea 95] (SC31) Se compara argc con 3 en la línea 92, pero esa rama no termina con return ni con exit(), así que el programa sigue adelante aunque falten argumentos. Aquí se accede a argv[2] sin esa garantía.
+[línea 124] (SC31) Se compara argc con 3 en esta función, lo que como mucho garantiza argv[0]..argv[2]. Aquí se accede a argv[3], fuera de lo comprobado.
+[línea 133] (SC31) Se compara argc con 3 en la línea 132, pero esa rama no termina con return ni con exit(), así que el programa sigue adelante aunque falten argumentos. Aquí se accede a argv[2] sin esa garantía.
+[línea 142] (SC31) Se accede a argv[2] sin comprobar que se hayan recibido suficientes argumentos. Para evitar leer memoria fuera de argv, chequea siempre primero el valor de argc.
+[línea 164] (SC31) El bucle se repite mientras se cumple i < argc, así que en la última vuelta i vale argc - 1 y aquí se lee argv[argc]. Esa posición no es ningún argumento, sino el puntero nulo que marca el final de la lista. Revisa el límite del bucle o el índice.
+[línea 175] (SC31) El bucle se repite mientras se cumple i <= argc, así que en la última vuelta i vale argc y aquí se lee argv[argc]. Esa posición no es ningún argumento, sino el puntero nulo que marca el final de la lista. Revisa el límite del bucle o el índice.
+[línea 186] (SC31) El bucle se repite mientras se cumple i <= argc, así que en la última vuelta i vale argc y aquí se lee argv[argc]. Esa posición no es ningún argumento, sino el puntero nulo que marca el final de la lista. Revisa el límite del bucle o el índice.
+[línea 196] (SC31) El bucle se repite mientras se cumple argc > i, así que en la última vuelta i vale argc - 1 y aquí se lee argv[argc + 1]. Esa posición está fuera de la lista de argumentos. Revisa el límite del bucle o el índice.
+[línea 243] (SC30) sizeof(argv[i]) da el tamaño de un puntero (char*, normalmente 8 bytes), no la longitud de la cadena. La longitud de un argumento no se conoce hasta que el programa se ejecuta; para obtenerla hace falta strlen(argv[i]).

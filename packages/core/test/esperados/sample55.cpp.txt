@@ -1,0 +1,2 @@
+[línea 17] (SC43) El socket de conexión no se ha iniciado como servidor.
+[línea 17] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.

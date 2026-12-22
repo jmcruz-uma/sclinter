@@ -1,0 +1,12 @@
+[línea 14] (SC61) Se usa mi_pipe[0] aquí, pero pipe(mi_pipe) todavía no se ha llamado en este punto de la función. El descriptor no existe todavía.
+[línea 29] (SC60) mi_pipe[0] es el extremo de LECTURA de la tubería. Para escribir con write() se usa mi_pipe[1].
+[línea 36] (SC60) mi_pipe[1] es el extremo de ESCRITURA de la tubería. Para leer con read() se usa mi_pipe[0].
+[línea 52] (SC61) Se usa mi_pipe[0] aquí, pero pipe(mi_pipe) todavía no se ha llamado en este punto de la función. El descriptor no existe todavía.
+[línea 59] (SC60) mi_pipe[0] es el extremo de LECTURA de la tubería. Para escribir con write_n() se usa mi_pipe[1].
+[línea 66] (SC60) mi_pipe[1] es el extremo de ESCRITURA de la tubería. Para leer con read_n() se usa mi_pipe[0].
+[línea 82] (SC61) Se usa t[0] aquí, pero pipe(t.data()) todavía no se ha llamado en este punto de la función. El descriptor no existe todavía.
+[línea 93] (SC61) Se usa tuberia_global[1] aquí, pero en todo el programa no se llama a pipe() con tuberia_global ni se le da valor de ninguna otra forma. Como es una variable global, sus dos elementos valen 0, que es el descriptor de la entrada estándar, no el de ninguna tubería.
+[línea 98] (SC61) Se usa tuberia_global[0] aquí, pero en todo el programa no se llama a pipe() con tuberia_global ni se le da valor de ninguna otra forma. Como es una variable global, sus dos elementos valen 0, que es el descriptor de la entrada estándar, no el de ninguna tubería.
+[línea 106] (SC61) Se usa tuberia_array[1] aquí, pero en todo el programa no se llama a pipe() con tuberia_array ni se le da valor de ninguna otra forma. Como es una variable global, sus dos elementos valen 0, que es el descriptor de la entrada estándar, no el de ninguna tubería.
+[línea 113] (SC61) Se usa sin_crear[0] aquí, pero en toda la función no se llama a pipe() con sin_crear ni se le da valor de ninguna otra forma, así que no tiene ningún valor válido y no corresponde a ninguna tubería.
+[línea 177] (SC61) Se usa homonima[1] aquí, pero en todo el programa no se llama a pipe() con homonima ni se le da valor de ninguna otra forma. Como es una variable global, sus dos elementos valen 0, que es el descriptor de la entrada estándar, no el de ninguna tubería.

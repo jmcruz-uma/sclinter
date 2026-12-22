@@ -1,0 +1,5 @@
+[línea 10] (SC41) La entrada por teclado se trata como una secuencia de caracteres. Se recomienda std::getline() en vez de read(0,...).
+[línea 15] (SC41) La entrada por teclado se trata como una secuencia de caracteres. Se recomienda std::getline() en vez de read(STDIN_FILENO,...).
+[línea 23] (SC41) La entrada por teclado se trata como una secuencia de caracteres. Se recomienda std::getline() en vez de read(0,...).
+[línea 39] (SC42) Esta función exige la lectura de un número exacto de bytes, y está pensada para sockets/tuberías (no para el teclado, que lee una secuencia de caracteres de longitud variable).
+[línea 44] (SC42) Esta función exige la lectura de un número exacto de bytes, y está pensada para sockets/tuberías (no para el teclado, que lee una secuencia de caracteres de longitud variable).

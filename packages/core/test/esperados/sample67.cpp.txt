@@ -1,0 +1,3 @@
+[línea 27] (SC44) No se ha encontrado ningún close() que cierre el socket de datos que devuelve accept(). Mientras no se cierre, la conexión con ese cliente sigue abierta.
+[línea 45] (SC44) No se ha encontrado ningún close() que cierre el socket de datos que devuelve accept(). Mientras no se cierre, la conexión con ese cliente sigue abierta.
+[línea 55] (SC44) El close() de este socket de datos (línea 64) está detrás de un bucle infinito del que no se sale con break, así que no llega a ejecutarse. Mientras no se cierre, la conexión con ese cliente sigue abierta.

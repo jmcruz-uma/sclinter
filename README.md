@@ -28,8 +28,15 @@ El proyecto incluye un test de regresión, muy recomendable si se van a añadir 
 npm run test:regression
 ```
 
-Ese comando ejecuta el CLI contra los ficheros de `packages/core/test/` y avisa si alguno hace que el programa reviente. **No sustituye a revisar a mano**
-que el número de avisos de cada fichero es el esperado, pero es el chequeo mínimo y deseable cuando se hacen cambios o añadidos a las reglas.
+Ese comando analiza con el CLI los ficheros de `packages/core/test/` y compara sus avisos con los de referencia, guardados en `packages/core/test/esperados/`. Falla si el programa revienta o si algún aviso falta, sobra o cambia, e indica cuál.
+
+Cuando el cambio en los avisos es el que se buscaba, la referencia se actualiza con este otro comando, y las diferencias se revisan con `git diff`:
+
+```
+npm run test:actualizar
+```
+
+La referencia recoge los avisos que da la herramienta, así que **no sustituye a revisar a mano** que los de una regla nueva o modificada son los correctos.
 
 ## Cómo trabajar sobre una regla existente, o cómo añadir una nueva
 
@@ -38,6 +45,8 @@ que el número de avisos de cada fichero es el esperado, pero es el chequeo mín
 3. `npm run test:regression` para comprobar que no rompes nada.
 4. Si tienes un caso de prueba nuevo, añádelo a `packages/core/test/` con
    el patrón `sampleN.cpp` (o `.c` si aplica).
+   Después, `npm run test:actualizar` guarda sus avisos de referencia; revisa
+   que son los que esperabas.
 
 Con esto, la herramienta CLI ya reflejará el cambio. Sin embargo, la extensión de VS Code hay que recrearla de nuevo, como explica la siguiente sección:
 
@@ -54,10 +63,10 @@ npm run package:extension   # todo lo anterior + genera el .vsix
 El fichero `.vsix` resultante aparece en `packages/vscode-extension/*.vsix`. Es el que hay que instalar en VS Code.
 
 
-### Para cambiar el número de versión el `.vsix`
+### Para cambiar el número de versión del `.vsix`
 
-1. Sube el número de versión en `packages/vscode-extension/package.json`
-   (campo `"version"`), porque podría pasar que VS Code no reinstale una versión con el mismo número sobre otra ya instalada.
+1. Sube el número de versión en `packages/core/src/version.ts`, el único sitio donde se escribe, porque podría pasar que VS Code no reinstale una versión con el mismo número sobre otra ya instalada.
+   El `package.json` de la extensión se queda en `"0.0.0"`: la versión real se escribe en él al generar el `.vsix`.
 2. Ejecuta `npm run package:extension`.
 3. Prueba el `.vsix` instalándolo (`code --install-extension ...`) o desde el marketplace del entorno gráfico
 

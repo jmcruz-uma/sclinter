@@ -1,0 +1,2 @@
+[línea 9] (SC54) kill(SIGUSR1, ...): el primer argumento de kill() es el pid, el segundo la señal. Parece que están al revés (asegúrate con: man 2 kill).
+[línea 17] (SC54) signal(..., SIGALRM): el primer argumento de signal() es la señal, el segundo el manejador. Parece que están al revés (asegúrate con: man 2 signal).

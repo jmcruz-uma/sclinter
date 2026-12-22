@@ -1,0 +1,11 @@
+[línea 15] (SC04) Esta línea compara (==) en vez de asignar (=) — n nunca recibe el resultado de htons(...), la comparación se descarta sin efecto. ¿Querías "n = htons(n);"?
+[línea 23] (SC04) Esta línea compara (==) en vez de asignar (=) — n nunca recibe el resultado de htonl(...), la comparación se descarta sin efecto. ¿Querías "n = htonl(n);"?
+[línea 33] (SC04) Esta línea compara (==) en vez de asignar (=) — c.longitud nunca recibe el resultado de htons(...), la comparación se descarta sin efecto. ¿Querías "c.longitud = htons(c.longitud);"?
+[línea 38] (SC04) Esta línea compara (==) en vez de asignar (=) — c->tipo nunca recibe el resultado de htons(...), la comparación se descarta sin efecto. ¿Querías "c->tipo = htons(c->tipo);"?
+[línea 43] (SC04) Esta línea compara (==) en vez de asignar (=) — v[i] nunca recibe el resultado de htons(...), la comparación se descarta sin efecto. ¿Querías "v[i] = htons(v[i]);"?
+[línea 62] (SC14) write_n() envía o escribe m, pero m no se rellena en ningún punto de la función, así que no tiene ningún valor válido. Revisa si te has olvidado de rellenarlo, o si rellenaste otra variable por error.
+[línea 62] (SC24) &m es un mensaje_enviar, que tiene algún campo std::string o std::vector, y se envía o se escribe entero con write_n(). Así se envían o se escriben los punteros internos de ese campo, no su contenido. Hay que enviar o escribir la estructura campo a campo, no entera de una vez.
+[línea 81] (SC30) sizeof(argv[1]) da el tamaño de un puntero (char*, normalmente 8 bytes), no la longitud de la cadena. La longitud de un argumento no se conoce hasta que el programa se ejecuta; para obtenerla hace falta strlen(argv[1]).
+[línea 81] (SC31) Se accede a argv[1] sin comprobar que se hayan recibido suficientes argumentos. Para evitar leer memoria fuera de argv, chequea siempre primero el valor de argc.
+[línea 86] (SC31) Se accede a argv[1] sin comprobar que se hayan recibido suficientes argumentos. Para evitar leer memoria fuera de argv, chequea siempre primero el valor de argc.
+[línea 93] (SC32) sizeof(texto) da el tamaño del objeto std::string (su representación interna, no su contenido). Usa texto.size() para el número de elementos/bytes de contenido.

@@ -1,0 +1,10 @@
+[línea 29] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 39] (SC55) select() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 44] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 52] (SC55) select() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 64] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 74] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 82] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 92] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 103] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.
+[línea 258] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.

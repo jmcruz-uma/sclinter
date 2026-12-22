@@ -1,0 +1,1 @@
+[línea 19] (SC55) poll() devuelve -1 con EINTR cuando se maneja una señal, y hay que tenerlo en cuenta.

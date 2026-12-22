@@ -1,0 +1,1 @@
+[línea 22] (SC31) Se accede a argv[2] sin comprobar que se hayan recibido suficientes argumentos. Para evitar leer memoria fuera de argv, chequea siempre primero el valor de argc.

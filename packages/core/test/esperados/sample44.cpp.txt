@@ -1,0 +1,6 @@
+[línea 31] (SC06) El valor de sin_port viene de la macro PORT, que esconde la conversión de orden de bytes dentro de su definición. Evita el uso de macros, especialmente cuando realizan acciones, porque el preprocesador las sustituye y es fácil que se enmascaren errores.
+[línea 37] (SC06) El valor de sin_port viene de la macro PORT, que esconde la conversión de orden de bytes dentro de su definición. Evita el uso de macros, especialmente cuando realizan acciones, porque el preprocesador las sustituye y es fácil que se enmascaren errores.
+[línea 45] (SC06) El valor de sin_port viene de la macro PORT, que esconde la conversión de orden de bytes dentro de su definición. Evita el uso de macros, especialmente cuando realizan acciones, porque el preprocesador las sustituye y es fácil que se enmascaren errores.
+[línea 53] (SC06) El valor de sin_port viene de la macro PUERTO_NTOHS, que esconde la conversión de orden de bytes dentro de su definición. Evita el uso de macros, especialmente cuando realizan acciones, porque el preprocesador las sustituye y es fácil que se enmascaren errores.
+[línea 83] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 90] (SC03) El valor asignado a sin_port no parece correcto.

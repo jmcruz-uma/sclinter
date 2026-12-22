@@ -1,0 +1,5 @@
+[línea 17] (SC15) mempcpy() es una extensión propia de GNU que no forma parte del estándar C ni de C++. Utiliza memcpy() o std::memcpy()
+[línea 22] (SC15) mempcpy() es una extensión propia de GNU que no forma parte del estándar C ni de C++. Utiliza memcpy() o std::memcpy()
+[línea 27] (SC15) mempcpy() es una extensión propia de GNU que no forma parte del estándar C ni de C++. Utiliza memcpy() o std::memcpy()
+[línea 63] (SC25) memcpy() sobre &destino sobreescribe la representación interna del std::string, pero no su búfer de datos (que está en una dirección de memoria diferente). Escribir con memcpy() en un std::string es muy delicado y propenso a errores. Utiliza los métodos propios de std::string para rellenarlo.
+[línea 70] (SC15) mempcpy() es una extensión propia de GNU que no forma parte del estándar C ni de C++. Utiliza memcpy() o std::memcpy()

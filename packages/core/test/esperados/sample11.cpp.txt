@@ -1,0 +1,3 @@
+[línea 6] (SC51) No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos queden zombies.
+[línea 6] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
+[línea 14] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.

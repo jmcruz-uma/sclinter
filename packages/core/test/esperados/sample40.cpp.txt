@@ -1,0 +1,2 @@
+[línea 38] (SC15) mempcpy() es una extensión propia de GNU que no forma parte del estándar C ni de C++. Utiliza memcpy() o std::memcpy()
+[línea 114] (SC01) v se usa aquí como tamaño de memcpy(), pero a su valor se le ha aplicado un número impar de conversiones de orden de bytes (htons, ntohs, htonl, ntohl o std::byteswap). Sus bytes están ahora en orden inverso al original (quizá para enviarlos o escribirlos en un canal o en un fichero), y su valor ya no es el mismo que al principio.

@@ -1,0 +1,10 @@
+[línea 32] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 38] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 65] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 76] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 85] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 110] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 123] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 152] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 180] (SC03) El valor asignado a sin_port no parece correcto.
+[línea 200] (SC03) El valor asignado a sin_port no parece correcto.

@@ -1,24 +1,32 @@
 #!/usr/bin/env node
-// Ejecuta el CLI contra TODOS los ficheros de packages/core/test/*.cpp
-// y *.c, y falla si alguno hace que el propio programa reviente
-// (excepción no controlada). NO comprueba que el número de avisos sea
-// el "correcto" — eso se ha ido verificando a mano, caso a caso, con
-// `node packages/cli/out/bin/check.js <fichero>` durante el desarrollo
-// de cada regla. Este script es la red de seguridad mínima: "¿sigue
-// funcionando sin explotar en ningún caso conocido?", no una suite de
-// aserciones completa.
+// Analiza con el CLI todos los ficheros .cpp y .c de packages/core/test/ y
+// compara los avisos de cada uno con los de referencia, guardados en
+// packages/core/test/esperados/<fichero>.txt. Falla si el programa revienta o
+// si algún aviso falta, sobra o cambia de línea, de código o de mensaje.
 //
-// Antes de cada corrección de una regla, merece la pena volver a mirar
-// a mano el fichero de test relacionado con esa regla (el nombre del
-// checker suele estar en el propio fichero, como comentario) para
-// confirmar que el número de avisos sigue siendo el esperado.
+//   node scripts/run-regression.js                comprueba
+//   node scripts/run-regression.js --actualizar   reescribe la referencia
+//
+// La referencia recoge los avisos que da la herramienta, no los que debería
+// dar: si una regla se equivoca con una muestra, ese aviso equivocado también
+// está en la referencia. Por eso solo se actualiza cuando el cambio es el que
+// se buscaba, y después de revisar las diferencias con git diff.
 
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const TEST_DIR = path.join(__dirname, "..", "packages", "core", "test");
+const ESPERADOS_DIR = path.join(TEST_DIR, "esperados");
 const CLI_BIN = path.join(__dirname, "..", "packages", "cli", "out", "bin", "check.js");
+
+const opciones = process.argv.slice(2);
+const actualizar = opciones.includes("--actualizar");
+const desconocida = opciones.find((o) => o !== "--actualizar");
+if (desconocida) {
+  console.error(`La opción «${desconocida}» no existe. Uso: run-regression.js [--actualizar]`);
+  process.exit(1);
+}
 
 const archivos = fs
   .readdirSync(TEST_DIR)
@@ -104,21 +112,131 @@ function erroresDeResumenes() {
   return errores;
 }
 
-const errores = [...erroresDeVersion(), ...erroresDeDesactivar(), ...erroresDeResumenes()];
-for (const e of errores) console.log(`FALLO: ${e}`);
+// Los avisos de cada fichero, ordenados por línea. El orden no depende del de
+// las reglas en rules/index.ts, para que reordenarlas no altere la referencia.
+function ordenados(avisos) {
+  const linea = (a) => Number(a.match(/^\[línea (\d+)\]/)?.[1] ?? 0);
+  return [...avisos].sort((a, b) => linea(a) - linea(b) || (a < b ? -1 : a > b ? 1 : 0));
+}
 
-let fallos = 0;
-for (const f of archivos) {
+// Ejecuta el CLI una sola vez con los ficheros indicados y devuelve un Map de
+// fichero a lista de avisos. Lanza una excepción si el CLI termina con error.
+function analizar(ficheros) {
+  const salida = execFileSync("node", [CLI_BIN, ...ficheros], {
+    cwd: TEST_DIR,
+    stdio: "pipe",
+    maxBuffer: 64 * 1024 * 1024,
+  }).toString();
+  const avisos = new Map();
+  let actual;
+  for (const l of salida.split("\n")) {
+    const cabecera = l.match(/^=== sclinter \S+ · informe sobre (.*) ===$/);
+    if (cabecera) avisos.set(cabecera[1], (actual = []));
+    else if (l.startsWith("  [línea ")) actual.push(l.slice(2));
+  }
+  for (const [f, lista] of avisos) avisos.set(f, ordenados(lista));
+  return avisos;
+}
+
+// Todos los ficheros en una sola ejecución, para cargar el analizador una vez.
+// Si revienta, se repite fichero a fichero para saber cuáles lo provocan.
+function analizarTodos() {
+  const reventados = new Map();
   try {
-    execFileSync("node", [CLI_BIN, path.join(TEST_DIR, f)], { stdio: "pipe" });
-    console.log(`OK   ${f}`);
-  } catch (err) {
-    fallos++;
-    console.log(`FALLO ${f}`);
-    console.log(err.stderr?.toString() ?? err.message);
+    return { avisos: analizar(archivos), reventados };
+  } catch {
+    const avisos = new Map();
+    for (const f of archivos) {
+      try {
+        avisos.set(f, analizar([f]).get(f));
+      } catch (err) {
+        reventados.set(f, err.stderr?.toString() || err.message);
+      }
+    }
+    return { avisos, reventados };
   }
 }
 
-console.log(`\n${archivos.length - fallos}/${archivos.length} ficheros ejecutados sin errores.`);
+const rutaEsperados = (f) => path.join(ESPERADOS_DIR, `${f}.txt`);
+
+function leerEsperados(f) {
+  if (!fs.existsSync(rutaEsperados(f))) return null;
+  return fs.readFileSync(rutaEsperados(f), "utf8").split(/\r?\n/).filter((l) => l !== "");
+}
+
+/** Los elementos de `a` que no están en `b`, contando las repeticiones. */
+function diferencia(a, b) {
+  const quedan = [...b];
+  return a.filter((x) => {
+    const i = quedan.indexOf(x);
+    if (i >= 0) quedan.splice(i, 1);
+    return i < 0;
+  });
+}
+
+/** Referencias de ficheros de prueba que ya no existen. */
+function esperadosSobrantes() {
+  if (!fs.existsSync(ESPERADOS_DIR)) return [];
+  const validos = new Set(archivos.map((f) => `${f}.txt`));
+  return fs.readdirSync(ESPERADOS_DIR).filter((f) => f.endsWith(".txt") && !validos.has(f));
+}
+
+const errores = [...erroresDeVersion(), ...erroresDeDesactivar(), ...erroresDeResumenes()];
+for (const e of errores) console.log(`FALLO: ${e}`);
+
+const { avisos, reventados } = analizarTodos();
+for (const [f, detalle] of reventados) console.log(`FALLO ${f}: el programa revienta\n${detalle}`);
+
+if (actualizar) {
+  if (reventados.size > 0) {
+    console.log("\nLa referencia no se ha actualizado, porque hay ficheros que no se pueden analizar.");
+    process.exit(1);
+  }
+  fs.mkdirSync(ESPERADOS_DIR, { recursive: true });
+  let cambiados = 0;
+  for (const f of archivos) {
+    const nuevos = avisos.get(f);
+    const previos = leerEsperados(f);
+    if (previos && previos.join("\n") === nuevos.join("\n")) continue;
+    fs.writeFileSync(rutaEsperados(f), nuevos.map((l) => l + "\n").join(""));
+    cambiados++;
+  }
+  const sobrantes = esperadosSobrantes();
+  for (const f of sobrantes) fs.unlinkSync(path.join(ESPERADOS_DIR, f));
+  console.log(`Referencia actualizada: ${cambiados} fichero(s) escritos y ${sobrantes.length} borrados.`);
+  console.log("Revisa las diferencias con git diff antes de darlas por buenas.");
+  process.exit(errores.length > 0 ? 1 : 0);
+}
+
+let correctos = 0;
+let total = 0;
+for (const f of archivos) {
+  if (reventados.has(f)) continue;
+  const obtenidos = avisos.get(f);
+  const esperados = leerEsperados(f);
+  if (!obtenidos || !esperados) {
+    console.log(`FALLO ${f}: ${obtenidos ? "no tiene avisos de referencia" : "el CLI no ha dado su informe"}`);
+    continue;
+  }
+  const faltan = diferencia(esperados, obtenidos);
+  const nuevos = diferencia(obtenidos, esperados);
+  if (faltan.length === 0 && nuevos.length === 0) {
+    correctos++;
+    total += obtenidos.length;
+    console.log(`OK   ${f} (${obtenidos.length})`);
+    continue;
+  }
+  console.log(`FALLO ${f}: los avisos no son los de referencia`);
+  for (const l of faltan) console.log(`       falta  ${l}`);
+  for (const l of nuevos) console.log(`       nuevo  ${l}`);
+}
+const sobrantes = esperadosSobrantes();
+for (const f of sobrantes) console.log(`FALLO esperados/${f}: no corresponde a ningún fichero de prueba`);
+
+console.log(`\n${correctos}/${archivos.length} ficheros con los avisos de referencia (${total} avisos).`);
 if (errores.length > 0) console.log(`${errores.length} fallo(s) en las comprobaciones de versión, --desactivar y resúmenes.`);
-if (fallos > 0 || errores.length > 0) process.exit(1);
+if (correctos + reventados.size < archivos.length || sobrantes.length > 0) {
+  console.log("Si el cambio en los avisos es el que buscabas, actualiza la referencia con");
+  console.log("`npm run test:actualizar` y revisa las diferencias con git diff.");
+}
+if (correctos < archivos.length || sobrantes.length > 0 || errores.length > 0) process.exit(1);

@@ -1,0 +1,6 @@
+[línea 12] (SC31) Se compara argc con 3 en esta función, lo que como mucho garantiza argv[0]..argv[2]. Aquí se accede a argv[3], fuera de lo comprobado.
+[línea 18] (SC33) sizeof(fds) mide el puntero (normalmente 8 bytes), no a lo que apunta, y fds está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
+[línea 18] (SC34) El segundo argumento de poll() es el número de descriptores a vigilar, no un tamaño en bytes. "sizeof(fds)" probablemente no es lo que quieres pasar aquí.
+[línea 23] (SC34) El segundo argumento de poll() es el número de descriptores a vigilar. "POLLIN" es una marca de eventos, que va en el campo events de cada pollfd, y su valor no tiene nada que ver con cuántos descriptores hay.
+[línea 28] (SC34) El segundo argumento de poll() es el número de descriptores a vigilar. "(POLLIN | POLLPRI)" es una marca de eventos, que va en el campo events de cada pollfd, y su valor no tiene nada que ver con cuántos descriptores hay.
+[línea 40] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?

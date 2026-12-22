@@ -1,0 +1,1 @@
+[línea 15] (SC54) kill(SIGRTMIN, ...): el primer argumento de kill() es el pid, el segundo la señal. Parece que están al revés (asegúrate con: man 2 kill).

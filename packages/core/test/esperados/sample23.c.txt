@@ -1,0 +1,1 @@
+[línea 9] (SC42) Esta función exige la lectura de un número exacto de bytes, y está pensada para sockets/tuberías (no para el teclado, que lee una secuencia de caracteres de longitud variable).

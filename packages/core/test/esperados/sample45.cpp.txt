@@ -1,0 +1,9 @@
+[línea 171] (SC13) Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ("&ack"), con desplazamientos distintos: el segundo pisa el valor del primero. ¿Querías dos variables distintas?
+[línea 179] (SC13) Este memcpy() escribe en el mismo destino que otro memcpy() anterior en la misma función ("buffer.data() + 1"), sin desplazamiento de por medio. ¿Has olvidado avanzar el puntero para no pisar lo que ya habías escrito?
+[línea 191] (SC13) Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ("&x"), con desplazamientos distintos: el segundo pisa el valor del primero. ¿Querías dos variables distintas?
+[línea 201] (SC13) Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ("&pdu"), con desplazamientos distintos: el segundo pisa el valor del primero. ¿Querías dos variables distintas?
+[línea 202] (SC13) Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ("&pdu"), con desplazamientos distintos: el segundo pisa el valor del primero. ¿Querías dos variables distintas?
+[línea 203] (SC13) Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ("&pdu"), con desplazamientos distintos: el segundo pisa el valor del primero. ¿Querías dos variables distintas?
+[línea 214] (SC13) Este memcpy() y otro anterior extraen del mismo búfer sobre la misma variable ("&ack"), con desplazamientos distintos: el segundo pisa el valor del primero. ¿Querías dos variables distintas?
+[línea 230] (SC13) Este memcpy() escribe en el mismo destino que otro memcpy() anterior en la misma función ("buffer.data() + 1"), sin desplazamiento de por medio. ¿Has olvidado avanzar el puntero para no pisar lo que ya habías escrito?
+[línea 257] (SC13) Este memcpy() escribe en el mismo destino que otro memcpy() anterior en la misma función ("registro.data()"), sin desplazamiento de por medio. ¿Has olvidado avanzar el puntero para no pisar lo que ya habías escrito?

@@ -1,0 +1,1 @@
+[línea 48] (SC03) El valor asignado a sin_port no parece correcto.

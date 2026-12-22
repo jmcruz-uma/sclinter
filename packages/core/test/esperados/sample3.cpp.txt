@@ -1,0 +1,1 @@
+[línea 12] (SC13) Este memcpy() escribe en el mismo destino que otro memcpy() anterior en la misma función ("mensaje.data()"), sin desplazamiento de por medio. ¿Has olvidado avanzar el puntero para no pisar lo que ya habías escrito?

@@ -1,0 +1,2 @@
+[línea 13] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 15] (SC40) sd es el socket de conexión, no el socket de datos que habla con un cliente concreto. Revisa qué descriptor le corresponde a readn() aquí.

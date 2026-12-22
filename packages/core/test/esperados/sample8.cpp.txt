@@ -1,0 +1,22 @@
+[línea 10] (SC45) El valor que devuelve socket() se guarda en sd, pero sd no se compara nunca con -1, así que no se comprueba si socket() ha fallado. Si falla, sd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 11] (SC43) El socket de conexión no se ha iniciado como servidor.
+[línea 11] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 17] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 35] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 42] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 53] (SC43) El socket de conexión no se ha iniciado como servidor.
+[línea 53] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 61] (SC43) El socket de conexión no se ha iniciado como servidor.
+[línea 61] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 70] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 73] (SC40) sd es el socket de conexión, no el socket de datos que habla con un cliente concreto. Revisa qué descriptor le corresponde a read() aquí.
+[línea 79] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 89] (SC51) No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos queden zombies.
+[línea 89] (SC52) Este fork() ocurre antes de aceptar ninguna conexión. Revisa tu diseño.
+[línea 89] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
+[línea 90] (SC50) El hijo (rama donde pid es 0) no termina explícitamente con exit() (o con return, si estás en main()). Revisa si eso es intencionado.
+[línea 91] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 98] (SC45) El valor que devuelve accept() se guarda en csd, pero csd no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, csd vale -1 y todas las llamadas que lo usan después fallan también.
+[línea 99] (SC51) No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos queden zombies.
+[línea 99] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
+[línea 100] (SC50) El hijo (rama donde pid es 0) no termina explícitamente con exit() (o con return, si estás en main()). Revisa si eso es intencionado.
