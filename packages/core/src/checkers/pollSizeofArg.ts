@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 
 // Regla: el segundo argumento de poll() es el NÚMERO de descriptores a
 // vigilar (nfds_t), no un tamaño en bytes. Pasar un sizeof(...) ahí es
@@ -51,7 +52,7 @@ export function findPollSizeofArgIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const query = language.query(POLL_QUERY);
+  const query = consulta(language, POLL_QUERY);
   const findings: Finding[] = [];
 
   for (const match of query.matches(tree.rootNode)) {

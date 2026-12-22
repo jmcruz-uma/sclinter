@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 import { macrosDelFichero } from "./byteswapSobreValorSinTipo";
 import { funcionContenedora, nombresDeclarados } from "./scopeResolution";
 
@@ -580,7 +581,7 @@ export function findConversionEscondidaEnMacroIssues(
     [ASSIGN_QUERY, "assign"],
     [INIT_QUERY, "pair"],
   ] as const) {
-    for (const match of language.query(queryText).matches(tree.rootNode)) {
+    for (const match of consulta(language, queryText).matches(tree.rootNode)) {
       const field = match.captures.find((c) => c.name === "field")?.node;
       const value = match.captures.find((c) => c.name === "value")?.node;
       const nodo = match.captures.find((c) => c.name === nodoCapturado)?.node;
@@ -608,7 +609,7 @@ export function findSinPortNoHtonsIssues(
   const fileFns = funcionesDefinidasEnFichero(tree.rootNode);
   const macrosConversoras = macrosQueConvierten(tree.rootNode);
 
-  const assignQuery = language.query(ASSIGN_QUERY);
+  const assignQuery = consulta(language, ASSIGN_QUERY);
   for (const match of assignQuery.matches(tree.rootNode)) {
     const field = match.captures.find((c) => c.name === "field")?.node;
     const value = match.captures.find((c) => c.name === "value")?.node;
@@ -629,7 +630,7 @@ export function findSinPortNoHtonsIssues(
     findings.push({ startIndex: assign.startIndex, endIndex: assign.endIndex, message: MENSAJE });
   }
 
-  const initQuery = language.query(INIT_QUERY);
+  const initQuery = consulta(language, INIT_QUERY);
   for (const match of initQuery.matches(tree.rootNode)) {
     const field = match.captures.find((c) => c.name === "field")?.node;
     const value = match.captures.find((c) => c.name === "value")?.node;

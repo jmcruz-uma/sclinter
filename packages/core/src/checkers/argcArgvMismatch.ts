@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 import { funcionContenedora } from "./scopeResolution";
 import { definicionesDeFuncionesPropias } from "./aliasTracking";
 import { hallazgosDeBuclesHastaArgc } from "./argvEnBucleHastaArgc";
@@ -305,7 +306,7 @@ export function findArgcArgvMismatchIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const idxQuery = language.query(ARGV_INDEX_QUERY);
+  const idxQuery = consulta(language, ARGV_INDEX_QUERY);
   const findings: Finding[] = [];
 
   // ¿Una función propia no vuelve nunca a quien la llama? Se memoriza por

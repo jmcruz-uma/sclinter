@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 import { papelesDeLlamada } from "./funcionesDeES";
 import { ramasMutuamenteExcluyentes } from "./ramasExcluyentes";
@@ -358,7 +359,7 @@ export function findRepeatedDestinationIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const query = language.query(MEMCPY_QUERY);
+  const query = consulta(language, MEMCPY_QUERY);
   const matches = query.matches(tree.rootNode);
 
   interface Call {

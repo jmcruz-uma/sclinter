@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 import { tiposDeEstructura, TipoDeEstructura } from "./estructurasEnLlamadas";
 import { memoriaDeString } from "./memoriaDeString";
 
@@ -52,7 +53,7 @@ export function findMemcpyStringDataProhibitedIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const query = language.query(MEMCPY_QUERY);
+  const query = consulta(language, MEMCPY_QUERY);
   const findings: Finding[] = [];
   let tipos: Map<string, TipoDeEstructura> | null = null;
 

@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 
 // Regla: kill(pid, sig) y signal(sig, handler) tienen la señal en
 // posiciones DISTINTAS (segunda en kill, primera en signal) — mezclar
@@ -55,7 +56,7 @@ export function findSignalKillArgsSwappedIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const query = language.query(CALL_QUERY);
+  const query = consulta(language, CALL_QUERY);
   const findings: Finding[] = [];
 
   for (const match of query.matches(tree.rootNode)) {

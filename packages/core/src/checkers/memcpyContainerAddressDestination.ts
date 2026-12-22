@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 import { direccionConDesplazamiento, elementoDelTipo, esTipoDeUnByte, mensajeContenedor } from "./direccionConDesplazamiento";
 
@@ -90,7 +91,7 @@ export function findMemcpyContainerAddressDestinationIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const query = language.query(MEMCPY_QUERY);
+  const query = consulta(language, MEMCPY_QUERY);
   const findings: Finding[] = [];
 
   for (const match of query.matches(tree.rootNode)) {

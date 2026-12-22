@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { consulta } from "./consultas";
 import { declaracionVigente, textoDelTipo } from "./scopeResolution";
 import {
   arrayDeCEnEsePunto,
@@ -59,7 +60,7 @@ export function findMemcpyArrayAddressStyleIssues(
   tree: Parser.Tree,
   language: Parser.Language
 ): Finding[] {
-  const query = language.query(MEMCPY_QUERY);
+  const query = consulta(language, MEMCPY_QUERY);
   const findings: Finding[] = [];
 
   for (const match of query.matches(tree.rootNode)) {
