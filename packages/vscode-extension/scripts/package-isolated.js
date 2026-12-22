@@ -12,14 +12,19 @@
 // paquete en sí no dependa de ningún otro paquete del repo. La solución
 // robusta no es intentar adivinar qué confunde a vsce, sino no darle la
 // oportunidad: se copia todo lo necesario a un directorio nuevo, fuera
-// del monorepo, se instala y se empaqueta ahí, y se trae el .vsix de
-// vuelta. Es el mismo entorno, byte a byte, que un proyecto de extensión
-// independiente (que sí funcionaba sin problemas).
+// del monorepo, se compila y se empaqueta ahí, y se trae el .vsix de vuelta.
+//
+// En ese directorio NO se instala nada con npm. El compilador y vsce son los
+// que ya están instalados en el monorepo, con las versiones exactas del
+// package-lock.json, y web-tree-sitter se copia de ahí. Un `npm install` en el
+// directorio temporal, donde no hay package-lock.json, elegiría las versiones
+// más recientes que admite package.json, y el .vsix podría cambiar o dejar de
+// generarse sin que nadie hubiera tocado el código.
 
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { execSync } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 
 const EXT_DIR = path.join(__dirname, "..");
 const CORE_DIR = path.join(__dirname, "..", "..", "core");
@@ -98,13 +103,33 @@ fs.copyFileSync(
   path.join(STAGING, "assets", "tree-sitter-cpp.wasm")
 );
 
-// 2) Instalación totalmente limpia, sin ningún contexto de workspace —
-//    STAGING no tiene ningún ancestro con "workspaces" en su package.json.
-execSync("npm install", { cwd: STAGING, stdio: "inherit" });
+// 2) Las dependencias que viajan dentro del .vsix (hoy, solo web-tree-sitter),
+//    copiadas de las que hay instaladas en el monorepo. Si la versión instalada
+//    no es la que pide el package.json, falta un `npm ci`: se para aquí, para
+//    no empaquetar una versión antigua sin que se note.
+const carpetaDe = (paquete) =>
+  path.dirname(require.resolve(`${paquete}/package.json`, { paths: [EXT_DIR] }));
+for (const [paquete, pedida] of Object.entries(manifiesto.dependencies)) {
+  const origen = carpetaDe(paquete);
+  const instalada = JSON.parse(fs.readFileSync(path.join(origen, "package.json"), "utf8")).version;
+  if (instalada !== pedida) {
+    console.error(`${paquete}: package.json pide la ${pedida} y está instalada la ${instalada}. Ejecuta \`npm ci\`.`);
+    process.exit(1);
+  }
+  copyDir(origen, path.join(STAGING, "node_modules", paquete));
+}
 
-// 3) Compilar y empaquetar.
-execSync("npx tsc -p ./", { cwd: STAGING, stdio: "inherit" });
-execSync("npx vsce package", { cwd: STAGING, stdio: "inherit" });
+// 3) Compilar y empaquetar con las herramientas del monorepo. Los tipos
+//    (@types) también se leen de ahí, porque solo hacen falta al compilar.
+const ejecutar = (paquete, orden, args) => {
+  const { bin } = JSON.parse(fs.readFileSync(path.join(carpetaDe(paquete), "package.json"), "utf8"));
+  execFileSync(process.execPath, [path.join(carpetaDe(paquete), bin[orden]), ...args], {
+    cwd: STAGING,
+    stdio: "inherit",
+  });
+};
+ejecutar("typescript", "tsc", ["-p", "./", "--typeRoots", path.join(ROOT_DIR, "node_modules", "@types")]);
+ejecutar("@vscode/vsce", "vsce", ["package"]);
 
 // 4) Traer el .vsix generado de vuelta a packages/vscode-extension/.
 const vsixFile = fs.readdirSync(STAGING).find((f) => f.endsWith(".vsix"));
