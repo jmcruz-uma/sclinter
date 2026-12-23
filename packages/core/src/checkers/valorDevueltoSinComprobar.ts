@@ -37,7 +37,9 @@ import { declaracionVigente, esArgumentoLeidoComoTipo, funcionContenedora } from
 // No se avisa si el valor se usa de cualquier forma, aunque no se compare con
 // -1 (`buf[n] = 0`), porque entonces habría que adivinar qué se quería
 // comprobar; pasarlo al construir un objeto con paréntesis
-// (`std::thread t(atender, c);`) también es usarlo. Tampoco si se guarda en
+// (`std::thread t(atender, c);`) también es usarlo, y también usar el valor de
+// la propia asignación (`if ((n = read(...)) < 0)`), aunque la variable no
+// aparezca en ningún otro sitio. Tampoco si se guarda en
 // una variable global, en un parámetro (puede ser una referencia que lee
 // quien llama), en un campo o en un elemento, ni si se descarta de forma
 // explícita con `(void)`.
@@ -125,6 +127,16 @@ function soloSeEscribe(id: Parser.SyntaxNode): boolean {
     p.childForFieldName("left")?.id === id.id &&
     p.childForFieldName("operator")?.text === "="
   );
+}
+
+/** ¿Se usa el valor de la propia asignación, como en
+ * `if ((n = read(...)) < 0)`? Es una lectura de la variable, aunque su nombre
+ * no aparezca en ningún otro sitio. */
+function seUsaElValor(asignacion: Parser.SyntaxNode): boolean {
+  if (asignacion.type !== "assignment_expression") return false;
+  let n = asignacion;
+  while (n.parent?.type === "parenthesized_expression") n = n.parent;
+  return !!n.parent && ["binary_expression", "unary_expression", "condition_clause"].includes(n.parent.type);
 }
 
 /** Funciones registradas como manejadoras de señal en el fichero. */
@@ -400,7 +412,7 @@ function analiza(tree: Parser.Tree): Aviso[] {
     const decl = sentencia?.type === "declaration" ? sentencia : declaracionVigente(padre, v);
     if (!decl || decl.type !== "declaration" || funcionContenedora(decl)?.id !== fn.id) return;
 
-    let leida = false;
+    let leida = seUsaElValor(padre);
     (function walk(n: Parser.SyntaxNode) {
       if (leida) return;
       if ((n.type === "identifier" || esArgumentoLeidoComoTipo(n)) && n.text === v && !soloSeEscribe(n)) {

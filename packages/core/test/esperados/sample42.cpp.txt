@@ -28,7 +28,7 @@
 [línea 278] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
 [línea 280] (SC50) El proceso hijo puede salir de su rama sin pasar por exit() ni por return, y entonces ejecutará también el código que viene a partir de la línea 284. Añade exit() al final de la rama del hijo (o return, si estás en main()).
 [línea 292] (SC50) El proceso hijo puede salir de su rama sin pasar por exit() ni por return, y entonces ejecutará también el código que viene a partir de la línea 295. Añade exit() al final de la rama del hijo (o return, si estás en main()).
-[línea 292] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se consulta nunca, así que no se comprueba si fork() ha fallado y padre e hijo ejecutan el mismo código.
+[línea 292] (SC56) El valor que devuelve fork() se guarda en pid, pero pid no se compara nunca con -1, así que no se comprueba si fork() ha fallado. Si falla, pid vale -1 y el programa sigue como si hubiera ido bien.
 [línea 301] (SC50) El proceso hijo puede salir de su rama sin pasar por exit() ni por return, y entonces ejecutará también el código que viene a partir de la línea 304. Añade exit() al final de la rama del hijo (o return, si estás en main()).
 [línea 301] (SC56) El resultado de fork() se compara sin guardarlo, así que el padre se queda sin el identificador del hijo y no podrá esperarlo con waitpid() ni enviarle señales con kill().
 [línea 309] (SC56) El resultado de fork() se compara sin guardarlo, así que el padre se queda sin el identificador del hijo y no podrá esperarlo con waitpid() ni enviarle señales con kill().

@@ -448,6 +448,36 @@ void ok_system_comprobado() {
     if (system("ls") == -1) exit(1);
 }
 
+// --- El valor de la propia asignación ---
+
+// (aw) CONTROL: se guarda y se compara en la misma expresión, y la variable no
+// aparece en ningún otro sitio -> no avisa
+void ok_asignacion_comparada(int sd) {
+    char buf[10];
+    ssize_t n;
+    if ((n = read(sd, buf, sizeof(buf))) < 0) exit(1);
+}
+
+// (ax) CONTROL: lo mismo con la negación -> no avisa
+void ok_asignacion_negada(int sd) {
+    char buf[10];
+    ssize_t n;
+    if (!(n = read(sd, buf, sizeof(buf)))) exit(1);
+}
+
+// (ay) CONTROL: un descriptor comparado en la misma expresión -> no avisa
+void ok_socket_asignado_y_comparado() {
+    int sd;
+    if ((sd = socket(AF_INET, SOCK_STREAM, 0)) < 0) exit(1);
+}
+
+// (az) Asignación entre paréntesis cuyo valor no se usa -> SÍ avisa
+void mal_asignacion_entre_parentesis(int sd) {
+    char buf[10];
+    ssize_t n;
+    (n = read(sd, buf, sizeof(buf)));
+}
+
 int main() {
     signal(SIGUSR1, manejadora);
     return 0;

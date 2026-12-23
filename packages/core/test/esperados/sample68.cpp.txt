@@ -30,3 +30,4 @@
 [línea 364] (SC45) El valor que devuelve accept() se guarda en c, pero c no se compara nunca con -1, así que no se comprueba si accept() ha fallado. Si falla, c vale -1 y todas las llamadas que lo usan después fallan también.
 [línea 429] (SC56) No se comprueba el valor que devuelve setitimer(). Si setitimer() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
 [línea 443] (SC56) No se comprueba el valor que devuelve system(). Si system() falla, devuelve -1, y el programa sigue como si hubiera ido bien.
+[línea 478] (SC45) El valor que devuelve read() se guarda en n, pero n no se consulta nunca. Si read() falla, devuelve -1, y el programa sigue como si hubiera ido bien. Además, ese valor dice cuántos bytes se han leído, y 0 significa que el otro extremo ha cerrado.
