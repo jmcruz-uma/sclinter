@@ -50,6 +50,36 @@ function contenedorEnEsePunto(
   return null;
 }
 
+/** El consejo depende del sentido. Al enviar o escribir, lo correcto es usar
+ * .data(), también con un std::string, porque su contenido solo se lee. Al
+ * recibir o leer, .data() sirve con un std::vector que ya tenga espacio, pero
+ * no con un std::string, donde escribir por debajo lo prohíbe la norma de
+ * io-string-data-prohibido. */
+function mensajeDireccion(
+  nombre: string,
+  tipo: "std::string" | "std::vector",
+  llamada: string,
+  recibe: boolean
+): string {
+  const contenido = tipo === "std::string" ? "sus caracteres" : "sus elementos";
+  const interna = "su representación interna (el puntero a los datos, el tamaño y la capacidad)";
+  const inicio = `&${nombre} es la dirección del objeto ${tipo}, no la de ${contenido}. `;
+  if (!recibe) {
+    return (
+      inicio +
+      `Lo que envía o escribe ${llamada} es ${interna}. ` +
+      `Para enviar o escribir ${contenido}, usa ${nombre}.data().`
+    );
+  }
+  const consejo =
+    tipo === "std::string"
+      ? "Para recibir o leer bytes usa un std::vector<char> (con espacio suficiente) o un " +
+        "std::array<char, N>."
+      : `Para recibir o leer ${contenido}, usa ${nombre}.data(), siempre que el vector tenga ` +
+        "espacio (se lo das en el constructor o con resize()).";
+  return inicio + `${llamada} escribe encima de ${interna}, y el objeto queda estropeado. ${consejo}`;
+}
+
 export function findIoContainerAddressIssues(
   tree: Parser.Tree,
   _language: Parser.Language
@@ -82,25 +112,10 @@ export function findIoContainerAddressIssues(
         if (target?.type === "identifier") {
           const type = contenedorEnEsePunto(buf, target.text);
           if (type) {
-            const consejo =
-              type === "std::vector"
-                ? `Usa ${target.text}.data() sobre contenido ya reservado (tras resize()).`
-                : "Utilizar memcpy() o E/S directa sobre .data() de un std::string es muy " +
-                "propenso a errores. Utiliza los métodos propios de std::string para " +
-                "rellenarlo de contenido.";
-            // En un método el búfer es el primer argumento; en una función
-            // de C va detrás del descriptor.
-            const llamada = papeles.nombre.slice(0, -2);
-            const forma = papeles.esMetodo
-              ? `${llamada}(&${target.text}, ...)`
-              : `${llamada}(..., &${target.text}, ...)`;
             findings.push({
               startIndex: arg.startIndex,
               endIndex: arg.endIndex,
-              message:
-                `${forma} sobreescribe/lee la representación ` +
-                `interna del ${type}, no su contenido real, que está en otra dirección ` +
-                `de memoria. ${consejo}`,
+              message: mensajeDireccion(target.text, type, papeles.nombre, papeles.sentido === "lee"),
             });
           }
         }
