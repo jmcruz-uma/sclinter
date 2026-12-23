@@ -1,7 +1,7 @@
 import Parser from "web-tree-sitter";
 import { ampliarConAlias, definicionesDeFuncionesPropias } from "./aliasTracking";
 import { ES_COMPLETA } from "./funcionesDeES";
-import { clasesDeLaCondicion, contieneFork, dentroDeLaRamaDelHijo, variablesDeFork } from "./ramasDeFork";
+import { FORK_SIN_GUARDAR, clasesDeLaCondicion, contieneFork, dentroDeLaRamaDelHijo, variablesDeFork } from "./ramasDeFork";
 import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 
 // Regla: el descriptor que devuelve accept() no lo cierra nadie, solo lo
@@ -24,7 +24,9 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //     descriptor están en la rama del hijo (checkers/ramasDeFork.ts). Un
 //     close() del padre después del bucle no cuenta, porque solo cerraría el
 //     último cliente. Si el accept() está dentro de la rama del hijo (cada
-//     hijo acepta por su cuenta), esta comprobación no se aplica;
+//     hijo acepta por su cuenta), esta comprobación no se aplica. Tampoco si
+//     el padre sale siempre del bucle después del fork() (`else exit(0);`),
+//     porque entonces no vuelve a aceptar ni acumula descriptores;
 //   - el accept() está en un bucle que vuelve a aceptar, la variable que lo
 //     recibe no se guarda en ningún otro sitio y ningún close() de dentro del
 //     bucle llega a ella, pero sí alguno de fuera. Cada vuelta pisa el
@@ -90,6 +92,7 @@ import { declaracionVigente, funcionContenedora } from "./scopeResolution";
 //
 // LÍMITES. Si el fork() está en otra función propia, el bucle no se reconoce
 // como el de un servidor con fork() y cualquier close() alcanzable cuenta.
+// Si el padre sale del bucle desde un switch sobre el pid, no se reconoce.
 // No se mira el orden: un close() que está antes del accept() en el mismo
 // bucle también cuenta.
 
@@ -422,7 +425,7 @@ export function findAcceptSinCloseIssues(tree: Parser.Tree, _language: Parser.La
       // ¿Servidor con fork() en el que solo cierra el hijo?
       const forks = variablesDeFork(fn);
       const bucle = dentroDeLaRamaDelHijo(llamada, forks) ? null : bucleDelServidor(llamada);
-      if (bucle) {
+      if (bucle && !elPadreNoVuelveAAceptar(bucle, llamada, forks)) {
         const delHijo = cierres.filter((c) => dentroDeLaRamaDelHijo(c, forks));
         const delPadreEnElBucle = cierres.some((c) => dentro(c, bucle) && !dentroDeLaRamaDelHijo(c, forks));
         if (delHijo.length > 0 && !delPadreEnElBucle) {
@@ -585,6 +588,27 @@ function saleTrasAceptar(
   return sale;
 }
 
+/** En un servidor con fork(), ¿sale siempre el padre de `bucle` después de
+ * crear al hijo, sin volver a aceptar? Es el caso de `else if (pid > 0)
+ * exit(0);`. Un break solo cuenta si no hay otro bucle por fuera. */
+function elPadreNoVuelveAAceptar(bucle: Parser.SyntaxNode, llamada: Parser.SyntaxNode, forks: Set<string>): boolean {
+  let hayOtroFuera = false;
+  for (let n = bucle.parent; n && n.type !== "function_definition"; n = n.parent) {
+    if (BUCLES.includes(n.type)) hayOtroFuera = true;
+  }
+  let sale = false;
+  (function walk(n: Parser.SyntaxNode) {
+    if (sale || n.type === "function_definition" || n.type === "lambda_expression") return;
+    if (n.startIndex > llamada.endIndex && esSalida(n, bucle) && !(n.type === "break_statement" && hayOtroFuera)) {
+      sale = [...forks, FORK_SIN_GUARDAR].some((v) =>
+        soloDependeDelExito(n, bucle, v, undefined, (clases) => clases.has("positivo"))
+      );
+    }
+    for (const h of n.namedChildren) walk(h);
+  })(bucle);
+  return sale;
+}
+
 /** ¿Sale `n` del bucle `lazo`? Un return o un exit() siempre; un break, si
  * no está dentro de otro bucle o de un switch más interno. */
 function esSalida(n: Parser.SyntaxNode, lazo: Parser.SyntaxNode): boolean {
@@ -599,12 +623,14 @@ function esSalida(n: Parser.SyntaxNode, lazo: Parser.SyntaxNode): boolean {
 
 /** ¿Se ejecuta `n` siempre que accept() va bien? Todas las ramas que lo
  * contienen, hasta `lazo`, son de un if que compara la variable y se toman
- * con éxito. */
+ * con éxito. `exito` dice qué valores de la variable son un éxito: los de un
+ * descriptor válido, si no se indica otra cosa. */
 function soloDependeDelExito(
   n: Parser.SyntaxNode,
   lazo: Parser.SyntaxNode,
   nombre: string,
-  asignada: (v: Parser.SyntaxNode | null) => boolean
+  asignada?: (v: Parser.SyntaxNode | null) => boolean,
+  exito: (clases: Set<string>) => boolean = conExito
 ): boolean {
   let hijo = n;
   for (let a = n.parent; a && a.id !== lazo.id; hijo = a, a = a.parent) {
@@ -614,7 +640,7 @@ function soloDependeDelExito(
       const clases = clasesDeLaCondicion(a.childForFieldName("condition"), nombre, asignada);
       if (!clases) return false;
       const enElThen = a.childForFieldName("consequence")?.id === hijo.id;
-      if (!conExito(enElThen ? clases.cierta : clases.falsa)) return false;
+      if (!exito(enElThen ? clases.cierta : clases.falsa)) return false;
     } else if (
       a.type === "else_clause" ||
       a.type === "compound_statement" ||

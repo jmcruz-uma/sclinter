@@ -448,6 +448,105 @@ void ok_bucle_interior_con_break(int sd) {
     }
 }
 
+// (ag) CONTROL: el padre termina después de crear al hijo, así que no vuelve
+// a aceptar ni acumula descriptores -> no avisa
+void ok_el_padre_termina(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        if (c < 0) exit(1);
+        pid_t pid = fork();
+        if (pid == 0) {
+            atender(c);
+            close(c);
+            exit(0);
+        } else if (pid > 0) {
+            exit(0);
+        }
+    }
+}
+
+// (ah) CONTROL: el padre espera al hijo y sale de la función -> no avisa
+void ok_el_padre_espera_y_sale(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        if (fork() == 0) {
+            atender(c);
+            close(c);
+            exit(0);
+        }
+        wait(nullptr);
+        return;
+    }
+}
+
+// (ai) CONTROL: el padre sale del bucle con break -> no avisa
+void ok_el_padre_sale_con_break(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        pid_t pid = fork();
+        if (pid == 0) {
+            atender(c);
+            close(c);
+            exit(0);
+        } else {
+            break;
+        }
+    }
+    wait(nullptr);
+}
+
+// (aj) El exit() es solo para cuando falla fork(): en una vuelta normal, el
+// padre vuelve a aceptar -> SÍ avisa
+void mal_solo_sale_si_falla_fork(int sd) {
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        pid_t pid = fork();
+        if (pid < 0) exit(1);
+        if (pid == 0) {
+            atender(c);
+            close(c);
+            exit(0);
+        }
+        wait(nullptr);
+    }
+}
+
+// (ak) El padre solo termina si se cumple otra condición -> SÍ avisa
+void mal_el_padre_sale_a_veces(int sd) {
+    int clientes = 0;
+    while (true) {
+        int c = accept(sd, nullptr, nullptr);
+        pid_t pid = fork();
+        if (pid == 0) {
+            atender(c);
+            close(c);
+            exit(0);
+        } else {
+            wait(nullptr);
+            if (++clientes == 100) exit(0);
+        }
+    }
+}
+
+// (al) El break del padre sale del bucle de dentro, pero el de fuera vuelve a
+// aceptar -> SÍ avisa
+void mal_break_con_otro_bucle_fuera(int sd) {
+    while (true) {
+        while (true) {
+            int c = accept(sd, nullptr, nullptr);
+            pid_t pid = fork();
+            if (pid == 0) {
+                atender(c);
+                close(c);
+                exit(0);
+            } else {
+                break;
+            }
+        }
+        wait(nullptr);
+    }
+}
+
 int main() {
     int sd = crear_servidor(5000);
     ok_se_cierra(sd);
