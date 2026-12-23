@@ -19,6 +19,7 @@ import {
   findValorDevueltoSinComprobarForkIssues,
   findValorDevueltoSinComprobarTuberiasIssues,
 } from "../checkers/valorDevueltoSinComprobar";
+import { findComparacionGuardadaComoDescriptorIssues } from "../checkers/comparacionGuardadaComoDescriptor";
 import { findEntradaSalidaConSocketEscuchaIssues } from "../checkers/entradaSalidaConSocketEscucha";
 import { findForkAntesDeAcceptIssues } from "../checkers/forkAntesDeAccept";
 import { findZombiesSinReapIssues } from "../checkers/zombiesSinReap";
@@ -183,6 +184,12 @@ export const RULES: Rule[] = [
     titulo: "el valor que devuelve pipe() o mkfifo() se ignora o no se comprueba",
     resumen: "Valor devuelto por pipe() o mkfifo() que no se comprueba",
     run: findValorDevueltoSinComprobarTuberiasIssues,
+  },
+  {
+    id: "comparacion-guardada-como-descriptor",
+    titulo: "sd = socket(...) < 0 sin paréntesis: se guarda el resultado de comparar y no el descriptor (o el pid de fork())",
+    resumen: "Resultado de una comparación guardado en vez del descriptor o del pid",
+    run: findComparacionGuardadaComoDescriptorIssues,
   },
   {
     id: "entrada-salida-con-socket-escucha",

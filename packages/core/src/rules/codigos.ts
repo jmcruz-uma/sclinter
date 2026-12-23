@@ -73,6 +73,7 @@ export const CODIGOS: Record<string, string> = {
   "accept-sin-listen": "SC43",
   "accept-sin-close": "SC44",
   "valor-devuelto-sin-comprobar-descriptores": "SC45",
+  "comparacion-guardada-como-descriptor": "SC46",
 
   // SC50–SC59 · Procesos y señales
   "hijo-sin-terminar": "SC50",

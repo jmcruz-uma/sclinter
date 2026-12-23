@@ -1,4 +1,5 @@
 import Parser from "web-tree-sitter";
+import { comparacionGuardada } from "./comparacionGuardadaComoDescriptor";
 import { ESCRITURAS, LECTURAS } from "./funcionesDeES";
 import { declaracionVigente, esArgumentoLeidoComoTipo, funcionContenedora } from "./scopeResolution";
 
@@ -62,7 +63,9 @@ import { declaracionVigente, esArgumentoLeidoComoTipo, funcionContenedora } from
 //
 // FORK(). Además de los tres casos anteriores, se avisa si el resultado se
 // compara sin guardarlo (`if (fork() == 0)`, `switch (fork())`): el padre se
-// queda sin el identificador del hijo.
+// queda sin el identificador del hijo. Si el resultado de comparar se guarda
+// en una variable que no es bool (`pid = fork() < 0`), lo que faltan son unos
+// paréntesis, y avisa SC46 en vez de esta regla.
 //
 // EXCEPCIÓN. Las escrituras (write, write_n y sus variantes, send, sendto)
 // dentro de una manejadora de señal, registrada con signal() o en
@@ -383,6 +386,10 @@ function analiza(tree: Parser.Tree): Aviso[] {
 
     // fork() comparado sin guardar.
     if (f === "fork" && ["condition_clause", "binary_expression", "unary_expression"].includes(padre.type)) {
+      let c = padre;
+      while (c.parent?.type === "parenthesized_expression") c = c.parent;
+      const guardada = padre.type === "binary_expression" && c.parent ? comparacionGuardada(c.parent) : null;
+      if (guardada && !guardada.esBool) return;
       avisa(
         `El resultado de fork() se compara sin guardarlo, así que el padre se queda sin el identificador ` +
           `del hijo y no podrá esperarlo con waitpid() ni enviarle señales con kill().`
