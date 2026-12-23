@@ -1,84 +1,90 @@
-# sclinter (una herramienta de ayuda para la asignatura Software de Comunicaciones)
+<p align="center">
+  <img src="packages/vscode-extension/icon.png" alt="Icono de sclinter" width="160">
+</p>
 
-Este proyecto incluye dos herramientas de tipo **linter**, que señalan errores mecánicos y de concepto en los códigos que implementamos en la asignatura Software de Comunicaciones de la ETSI Telecomunicación, en la Universidad de Málaga. Un linter no es un compilador, ni tampoco ejecuta nada. Se basa en buscar reglas preestablecidas y, en algunas ocasiones, podría dar falsos positivos (decir que algo está mal cuando está bien) o negativos (no detectar algún fallo flagrante). Tómenlo como una ayuda, ¡aunque no sea infalible!
+# sclinter
 
-Las herramientas que aquí se incluyen son una interfaz de línea de comandos (*cli*, basada en node.js) y una extensión para Visual Studio Code. Ambas dependen de un mismo motor de reglas.
+**sclinter** revisa tus programas de Software de Comunicaciones (C y C++) y te avisa de los errores que más se repiten en la asignatura. Conoce 44 reglas sobre sockets, procesos, señales, tuberías, orden de bytes, punteros y contenedores de C++.
 
-## Cuadernillo de reglas
+Por ejemplo, este fragmento compila sin ningún aviso, incluso con `-Wall`:
 
-El cuadernillo explica cada aviso con un ejemplo que lo provoca, lo que ocurre y cómo se arregla.
-
-- [Leer el cuadernillo en el navegador](https://jmcruz-uma.github.io/sclinter/cuadernillo/cuadernillo.html)
-- [Ver o descargar el PDF](cuadernillo/cuadernillo.pdf)
-
-## Organización del repositorio
-
-```
-packages/
-├── core/              aquí está el motor de reglas; es el núcleo del proyecto
-├── cli/               esta es la interfaz de línea de comandos, que depende de core
-└── vscode-extension/  extensión para VS Code
+```cpp
+char *buf = new char[100];
+int n = read(fd[0], buf, sizeof(buf));
 ```
 
-## La herramienta en modo comando (CLI): arranque rápido
+sclinter te explica lo que pasa:
 
 ```
-npm install           # una sola vez, instala los tres paquetes
-npm run build:core    # compila el motor
-npm run build:cli     # compila el CLI
-node packages/cli/out/bin/check.js algun_fichero.cpp #para probar el linter
+[línea 11] (SC33) sizeof(buf) mide el puntero (normalmente 8 bytes), no a lo que apunta,
+y buf está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
 ```
 
-El proyecto incluye un test de regresión, muy recomendable si se van a añadir nuevas reglas:
+Puedes usarlo de dos formas, que aplican las mismas reglas:
 
-```
-npm run test:regression
-```
+- como **extensión de Visual Studio Code**, que subraya los avisos en el editor mientras trabajas;
+- como **orden de la terminal**, si prefieres otro editor.
 
-Ese comando analiza con el CLI los ficheros de `packages/core/test/` y compara sus avisos con los de referencia, guardados en `packages/core/test/esperados/`. Falla si el programa revienta o si algún aviso falta, sobra o cambia, e indica cuál.
+## Instalar la extensión de Visual Studio Code
 
-Cuando el cambio en los avisos es el que se buscaba, la referencia se actualiza con este otro comando, y las diferencias se revisan con `git diff`:
+Es la forma más cómoda, y no necesitas instalar nada más.
 
-```
-npm run test:actualizar
-```
+1. Descarga el fichero `.vsix` de la [última versión publicada](https://github.com/jmcruz-uma/sclinter/releases/latest). Lo encontrarás en el apartado *Assets*.
+2. En Visual Studio Code, abre el panel **Extensiones** (`Ctrl+Shift+X`).
+3. Pulsa el menú `...` de ese panel, elige **Instalar desde VSIX...** y selecciona el fichero descargado.
 
-La referencia recoge los avisos que da la herramienta, así que **no sustituye a revisar a mano** que los de una regla nueva o modificada son los correctos.
+A partir de ese momento, sclinter revisa cada fichero `.c` o `.cpp` cuando lo abres y cada vez que lo guardas. Los avisos aparecen subrayados en amarillo.
 
-## Cómo trabajar sobre una regla existente, o cómo añadir una nueva
+En [la guía de la extensión](docs/extension-vscode.md) explico cómo actualizarla y cómo desactivar alguna regla.
 
-1. Edita/crea el fichero en `packages/core/src/checkers/`.
-2. Regístrala (si es nueva) en `packages/core/src/rules/index.ts`.
-3. `npm run test:regression` para comprobar que no rompes nada.
-4. Si tienes un caso de prueba nuevo, añádelo a `packages/core/test/` con
-   el patrón `sampleN.cpp` (o `.c` si aplica).
-   Después, `npm run test:actualizar` guarda sus avisos de referencia; revisa
-   que son los que esperabas.
+## Usar sclinter desde la terminal
 
-Con esto, la herramienta CLI ya reflejará el cambio. Sin embargo, la extensión de VS Code hay que recrearla de nuevo, como explica la siguiente sección:
+1. Instala [Node.js](https://nodejs.org/es/download) 20 o superior (te recomiendo la versión 24). Puedes comprobar cuál tienes con `node --version`.
 
-## Cómo reflejar cambios en la extensión de VS Code
+2. Descarga sclinter y prepáralo. Solo hay que hacerlo una vez:
 
-La extensión **no tiene ninguna dependencia hacia `core` en su `package.json`**. Un script copia el código fuente de `core` dentro de la propia
-extensión antes de compilarla, dejando un paquete autocontenido.
+   ```bash
+   git clone https://github.com/jmcruz-uma/sclinter.git
+   cd sclinter
+   npm install
+   npm run build:core
+   npm run build:cli
+   ```
 
-```
-npm run build:extension     # build:core + sincroniza + compila la extensión
-npm run package:extension   # todo lo anterior + genera el .vsix
-```
+3. Revisa tu programa:
 
-El fichero `.vsix` resultante aparece en `packages/vscode-extension/*.vsix`. Es el que hay que instalar en VS Code.
+   ```bash
+   node packages/cli/out/bin/check.js mi_ejercicio.cpp
+   ```
 
+En [la guía de la terminal](docs/uso-cli.md) explico cómo crear un atajo para escribir solo `sclinter mi_ejercicio.cpp` y qué opciones hay.
 
-### Para cambiar el número de versión del `.vsix`
+## Entendiendo los avisos
 
-1. Sube el número de versión en `packages/core/src/version.ts`, el único sitio donde se escribe, porque podría pasar que VS Code no reinstale una versión con el mismo número sobre otra ya instalada.
-   El `package.json` de la extensión se queda en `"0.0.0"`: la versión real se escribe en él al generar el `.vsix`.
-2. Ejecuta `npm run package:extension`.
-3. Prueba el `.vsix` instalándolo (`code --install-extension ...`) o desde el marketplace del entorno gráfico
+Cada aviso lleva un código, como `SC33`. Con él puedes buscar la explicación en dos sitios:
 
-## Documentación adicional
+- El **cuadernillo de reglas** muestra, para cada aviso, un ejemplo que lo provoca, lo que ocurre y cómo se arregla. Puedes [leerlo en el navegador](https://jmcruz-uma.github.io/sclinter/cuadernillo/cuadernillo.html) o [descargar el PDF](cuadernillo/cuadernillo.pdf).
+- El [**catálogo de reglas**](docs/catalogo-reglas.md) detalla qué detecta exactamente cada regla y en qué casos no avisa.
 
-- `docs/uso-cli.md` : contiene las instrucciones para instalar y usar el linter en modo consola, el CLI
+## Lo que NO hace sclinter
 
-- `docs/catalogo-reglas.md` : enumera y explica cada una de las reglas que se chequean, organizadas por familias, con un código por regla
+sclinter no compila ni ejecuta tu programa. Busca en el código patrones que suelen acabar en error, pero puede equivocarse. En alguna ocasión puede que marque algo que esté bien, y en alguna otra dejará pasar un fallo. Es decir, que sclinter no dé avisos no garantiza que tu código haga lo que debe.
+
+Utilízalo como una ayuda, después de compilar con `-Wall`, y piensa bien lo que dice cada aviso antes de cambiar el código.
+
+## Contenido del repositorio
+
+| Carpeta | Contenido |
+|---|---|
+| [`cuadernillo/`](cuadernillo) | El cuadernillo de reglas, en HTML y en PDF |
+| [`docs/`](docs) | Las guías de uso, el catálogo de reglas y la guía de desarrollo |
+| [`packages/core/`](packages/core) | El motor, con todas las reglas y sus ficheros de prueba |
+| [`packages/cli/`](packages/cli) | El programa para la terminal |
+| [`packages/vscode-extension/`](packages/vscode-extension) | La extensión de Visual Studio Code |
+| [`scripts/`](scripts) | Utilidades para probar las reglas |
+
+Si quieres modificar una regla, añadir otra o generar tu propia extensión, empieza por [la guía de desarrollo](docs/desarrollo.md).
+
+## Autor y licencia
+
+Jesús Martínez, Universidad de Málaga. sclinter se distribuye con [licencia MIT](LICENSE).

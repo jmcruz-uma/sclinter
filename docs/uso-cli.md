@@ -1,39 +1,59 @@
-# sclinter — modo consola
+# sclinter en la terminal
 
-Si usas VS Code, instala mejor la extensión (avisa solo al guardar, sin
-tocar la terminal). Esto es para quien prefiera un terminal, o un editor
-distinto de VS Code.
+Esta guía es para quien prefiera la terminal o use un editor distinto de Visual Studio Code. Si usas ese editor, te resultará más cómoda [la extensión](extension-vscode.md), que avisa sola al abrir y al guardar cada fichero.
 
 ## Requisitos
 
-Solo `node` (cualquier versión reciente). Nada más — el analizador es
-autocontenido.
+Tener instalado [Node.js](https://nodejs.org/es/download) 20 o superior. Te recomiendo la versión 24. Puedes comprobar cuál tienes con esta orden:
+
+```bash
+node --version
+```
 
 ## Instalación
 
-Necesitas el paquete `core` compilado y el `cli` compilado. Si te han
-pasado el monorepo entero:
+Descarga el repositorio y compila el motor y el programa de la terminal:
 
-```
+```bash
+git clone https://github.com/jmcruz-uma/sclinter.git
+cd sclinter
 npm install
 npm run build:core
 npm run build:cli
 ```
 
-Si en el futuro se publica un paquete ya compilado y listo (sin código
-fuente ni necesidad de compilar nada), esta sección se actualizará con
-esas instrucciones más simples — por ahora, compilar es el único camino.
+Durante `npm install` pueden aparecer advertencias (`npm warn`) y un resumen de vulnerabilidades de los paquetes que se usan para compilar. No impiden que sclinter funcione, y no hace falta que ejecutes las órdenes que propone `npm`.
+
+Si no tienes `git`, descarga el proyecto desde GitHub con el botón `Code` → `Download ZIP`, descomprímelo y ejecuta las tres órdenes de `npm` dentro de la carpeta.
+
+## Actualización
+
+Entra en la carpeta de sclinter, descarga los cambios y vuelve a compilar:
+
+```bash
+git pull
+npm install
+npm run build:core
+npm run build:cli
+```
 
 ## Uso
 
-```
+Desde la carpeta de sclinter:
+
+```bash
 node packages/cli/out/bin/check.js mi_ejercicio.cpp
 ```
 
-Un atajo cómodo, si no quieres escribir la ruta completa cada vez:
+Para no escribir la ruta completa cada vez, y poder usarlo desde cualquier carpeta, crea un atajo. Añade esta línea al final del fichero `~/.bashrc`, con la ruta donde hayas descargado sclinter, y abre otra terminal:
 
+```bash
+alias sclinter='node /ruta/a/sclinter/packages/cli/out/bin/check.js'
 ```
-alias sclinter='node /ruta/al/repo/packages/cli/out/bin/check.js'
+
+A partir de ahí basta con escribir:
+
+```bash
 sclinter mi_ejercicio.cpp
 ```
 

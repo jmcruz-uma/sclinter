@@ -1,7 +1,7 @@
 {
   "name": "sclinter-monorepo",
   "private": true,
-  "description": "Repositorio único: motor de detección (core), CLI, y extensión de VS Code. Ver README.md antes de tocar nada.",
+  "description": "Repositorio único: motor de detección (core), CLI, y extensión de VS Code. Ver docs/desarrollo.md antes de tocar nada.",
   "workspaces": [
     "packages/core",
     "packages/cli",
