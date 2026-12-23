@@ -52,36 +52,41 @@ export function findStructSinStaticAssertIssues(
   );
   if (tipos.size === 0) return findings;
 
-  // El verbo no depende de la llamada: un write() puede ir a un socket, a una
-  // tubería o a un fichero, y la herramienta no sabe a cuál.
-  const verbo = (sentido: Sentido, plural: boolean) => {
-    const n = plural ? "n" : "";
-    return sentido === "copia" ? `se copia${n}`
-      : sentido === "lee" ? `se recibe${n} o se lee${n}`
-        : `se envía${n} o se escribe${n}`;
-  };
-  const imperativo = (sentido: Sentido) =>
-    sentido === "copia" ? "Copia" : sentido === "lee" ? "Recibe o lee" : "Envía o escribe";
-  const finDeMensaje = (type: string, sentido: Sentido, plural: boolean) =>
-    `El compilador puede meter bytes de relleno entre ` +
-    `${plural ? `los campos de ${type}` : "sus campos"}, así que sizeof(${type}) puede no ` +
-    `coincidir con los N bytes que debe ocupar el mensaje. ${imperativo(sentido)} los ` +
-    `campos uno a uno, o añade static_assert(sizeof(${type}) == N) tras la definición de ` +
-    `${type}, que hace que el programa no compile si su tamaño no es exactamente N bytes.`;
+  // La herramienta no sabe a qué canal va la llamada: un write() o un send()
+  // sirven para TCP, para UDP después de connect(), para una tubería o para un
+  // fichero. Por eso el mensaje dice de qué depende que valga la primera forma.
+  // De la estructura completa dice «solo si», porque el static_assert no basta
+  // cuando un campo guarda un texto de longitud variable.
+  const formasSeguras = (sentido: Sentido, completa: string) =>
+    sentido === "copia"
+      ? `Hay dos formas seguras de hacerlo. Una es copiar los campos uno a uno. La otra es copiar ${completa}`
+      : sentido === "lee"
+        ? `Hay tres formas seguras de hacerlo. La primera es recibir o leer los campos uno a uno, si el canal es de ` +
+          `flujo de bytes (no es posible si el canal es orientado a mensajes, porque cada recepción o lectura se ` +
+          `lleva un mensaje entero, y lo que no se lee se pierde). La segunda es recibir o leer los datos de una ` +
+          `vez en un búfer auxiliar, y copiar desde él los campos uno a uno. La tercera es recibir o leer ${completa}`
+        : `Hay tres formas seguras de hacerlo. La primera es enviar o escribir los campos uno a uno, si el canal es ` +
+          `de flujo de bytes (no es posible si el canal es orientado a mensajes, porque cada envío o escritura ` +
+          `daría lugar a un mensaje diferente). La segunda es copiar los campos, uno a uno, en un búfer auxiliar y ` +
+          `enviarlo o escribirlo de una vez. La tercera es enviar o escribir ${completa}`;
 
   for (const e of estructurasEnLlamadas(tree.rootNode, tipos, FUNCS)) {
     const t = e.nombreDelTipo;
-    const s = e.sentido;
+    const una = e.forma === "direccion" || e.forma === "elemento";
+    const inicio = una
+      ? `&${e.expresion} es la dirección de una estructura ${t} entera, y usarla así en ${e.nombre}`
+      : e.forma === "array"
+        ? `${e.expresion} apunta a estructuras ${t} enteras, y usarlo así en ${e.nombre}`
+        : // Un puntero puede apuntar a una sola estructura o al principio de varias.
+          `${e.expresion} apunta a una o varias estructuras ${t} enteras, y usarlo así en ${e.nombre}`;
+    const completa = una
+      ? `la estructura completa de una vez, con sizeof(${t})`
+      : `las estructuras completas, con sizeof(${t}) bytes por cada una`;
     const message =
-      e.forma === "direccion" || e.forma === "elemento"
-        ? `&${e.expresion} es un ${t} y ${verbo(s, false)} entero con ${e.nombre}. ` +
-          finDeMensaje(t, s, false)
-        : e.forma === "array"
-          ? `${e.expresion} apunta a estructuras ${t} que ${verbo(s, true)} enteras con ${e.nombre}. ` +
-            finDeMensaje(t, s, true)
-          : // Un puntero puede apuntar a una sola estructura o al principio de varias.
-            `${e.expresion} apunta a una o varias estructuras ${t} que ${verbo(s, true)} enteras con ` +
-            `${e.nombre}. ` + finDeMensaje(t, s, true);
+      `${inicio} es peligroso, porque el compilador puede meter bytes de relleno entre los campos. ` +
+      `${formasSeguras(e.sentido, completa)}, pero solo si se añade static_assert(sizeof(${t}) == N) ` +
+      `tras la definición de ${t}, siendo N la suma de los tamaños de todos los campos. Si al compilar no se ` +
+      `cumple, es que hay relleno, y ${e.sentido === "copia" ? "hay que usar la otra forma" : "hay que usar una de las otras dos formas"}.`;
     findings.push({ startIndex: e.argumento.startIndex, endIndex: e.argumento.endIndex, message });
   }
 
