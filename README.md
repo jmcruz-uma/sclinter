@@ -4,7 +4,14 @@ Este proyecto incluye dos herramientas de tipo **linter**, que señalan errores 
 
 Las herramientas que aquí se incluyen son una interfaz de línea de comandos (*cli*, basada en node.js) y una extensión para Visual Studio Code. Ambas dependen de un mismo motor de reglas.
 
-Organización del repositorio:
+## Cuadernillo de reglas
+
+El cuadernillo explica cada aviso con un ejemplo que lo provoca, lo que ocurre y cómo se arregla.
+
+- [Leer el cuadernillo en el navegador](https://jmcruz-uma.github.io/sclinter/cuadernillo/cuadernillo.html)
+- [Ver o descargar el PDF](cuadernillo/cuadernillo.pdf)
+
+## Organización del repositorio
 
 ```
 packages/
