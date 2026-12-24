@@ -365,17 +365,17 @@ function analiza(tree: Parser.Tree): Aviso[] {
     if (padre.type === "expression_statement") {
       if (f === "fork") {
         avisa(
-          `El resultado de fork() no se guarda, así que no se puede comprobar si ha fallado ni distinguir ` +
+          `El resultado de fork() no se asigna a ninguna variable, así que no se puede comprobar si ha fallado ni distinguir ` +
             `al padre del hijo, y los dos procesos ejecutan el mismo código a partir de aquí.`
         );
       } else if (f === "accept" || f === "accept4") {
         avisa(
-          `El resultado de ${f}() no se guarda, así que no se puede comprobar si ha fallado, ni usar ni ` +
+          `El resultado de ${f}() no se asigna a ninguna variable, así que no se puede comprobar si ha fallado, ni usar ni ` +
             `cerrar el socket de datos.`
         );
       } else if (DEVUELVEN_DESCRIPTOR.has(f)) {
         avisa(
-          `El resultado de ${f}() no se guarda, así que no se puede comprobar si ha fallado ni usar el ` +
+          `El resultado de ${f}() no se asigna a ninguna variable, así que no se puede comprobar si ha fallado ni usar el ` +
             `descriptor que devuelve.`
         );
       } else {
@@ -391,7 +391,7 @@ function analiza(tree: Parser.Tree): Aviso[] {
       const guardada = padre.type === "binary_expression" && c.parent ? comparacionGuardada(c.parent) : null;
       if (guardada && !guardada.esBool) return;
       avisa(
-        `El resultado de fork() se compara sin guardarlo, así que el padre se queda sin el identificador ` +
+        `El resultado de fork() se compara sin asignarlo a una variable, así que el padre se queda sin el identificador ` +
           `del hijo y no podrá esperarlo con waitpid() ni enviarle señales con kill().`
       );
       return;

@@ -97,8 +97,8 @@ export function findSizeofPunteroIssues(
             startIndex: n.startIndex,
             endIndex: n.endIndex,
             message:
-              `sizeof(${value.text}) mide el puntero (normalmente 8 bytes), no a lo que ` +
-              `apunta, y ${value.text} está declarado como puntero. ¿Querías el tamaño ` +
+              `sizeof(${value.text}) mide el puntero (normalmente 8 bytes), no aquello a ` +
+              `lo que apunta, y ${value.text} está declarado como puntero. ¿Querías el tamaño ` +
               `de aquello a lo que apunta?`,
           });
         } else if (clase === "array-de-punteros") {

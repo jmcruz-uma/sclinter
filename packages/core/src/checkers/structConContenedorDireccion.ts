@@ -90,7 +90,7 @@ export function findStructConContenedorDireccionIssues(
           : s === "escribe"
             ? "Así se envía o se escribe la dirección que guarda ese puntero, no aquello a lo que apunta, y esa " +
               "dirección no significa nada para quien la lea."
-            : "Así se copia la dirección que guarda ese puntero, no a lo que apunta.";
+            : "Así se copia la dirección que guarda ese puntero, no aquello a lo que apunta.";
 
     const cierre = `Hay que ${infinitivo(s)} ${varias ? "cada estructura" : "la estructura"} campo a campo, ` +
       `no entera de una vez.`;

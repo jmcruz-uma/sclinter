@@ -16,7 +16,7 @@ int n = read(fd[0], buf, sizeof(buf));
 sclinter te explica lo que pasa:
 
 ```
-[línea 11] (SC33) sizeof(buf) mide el puntero (normalmente 8 bytes), no a lo que apunta,
+[línea 11] (SC33) sizeof(buf) mide el puntero (normalmente 8 bytes), no aquello a lo que apunta,
 y buf está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
 ```
 

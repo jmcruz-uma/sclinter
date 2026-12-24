@@ -1,3 +1,3 @@
-[línea 8] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
-[línea 12] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
-[línea 16] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
+[línea 8] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no aquello a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
+[línea 12] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no aquello a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?
+[línea 16] (SC33) sizeof(buffer) mide el puntero (normalmente 8 bytes), no aquello a lo que apunta, y buffer está declarado como puntero. ¿Querías el tamaño de aquello a lo que apunta?

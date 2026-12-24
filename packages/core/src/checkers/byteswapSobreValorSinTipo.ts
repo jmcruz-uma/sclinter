@@ -101,8 +101,8 @@ export function findByteswapSobreValorSinTipoIssues(
             endIndex: arg.endIndex,
             message:
               `std::byteswap deduce el tipo de su argumento, y un literal entero como ` +
-              `${arg.text} es un int: aquí se intercambian 4 bytes, no 2. Al guardar el ` +
-              `resultado en un uint16_t se trunca el resultado (y quizá el compilador no ` +
+              `${arg.text} es un int: aquí se intercambian 4 bytes, no 2. Al asignar el ` +
+              `resultado a un uint16_t, se trunca (y quizá el compilador no ` +
               `te avise). ${CONSEJO}`,
           });
         } else if (arg.type === "identifier" && macros.has(arg.text)) {

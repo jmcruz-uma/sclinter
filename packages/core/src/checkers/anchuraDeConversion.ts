@@ -224,7 +224,7 @@ function truncacion(conversion: string, ancho: number, d: Destino, tipoDest: str
   return (
     `${conversion} devuelve ${ancho} bytes y ` +
     (d.clase === "variable"
-      ? `${d.texto} solo tiene ${anchoDest}, así que el valor se trunca al guardarlo. `
+      ? `${d.texto} solo tiene ${anchoDest}, así que el valor se trunca al asignarlo. `
       : d.clase === "retorno"
         ? `${d.funcion}() devuelve un ${tipoDest}, que solo tiene ${anchoDest}, así que ` +
           `el valor se trunca al devolverlo. `

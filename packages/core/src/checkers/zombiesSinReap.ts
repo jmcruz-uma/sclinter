@@ -276,7 +276,7 @@ export function findZombiesSinReapIssues(
         message:
           "No se ha encontrado ninguna llamada a wait(), waitpid() o signal(SIGCHLD, " +
           "SIG_IGN) que ejecute el proceso padre. Es posible que los procesos hijos " +
-          "queden zombies.",
+          "queden zombis.",
       });
     }
   }

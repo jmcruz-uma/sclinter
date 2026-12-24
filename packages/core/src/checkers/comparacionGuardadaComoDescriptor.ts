@@ -145,7 +145,7 @@ export function findComparacionGuardadaComoDescriptorIssues(tree: Parser.Tree, _
     const arreglo = g.esBool
       ? `Para no perderlo, guarda primero en una variable int lo que devuelve ${f}() y compárala después.`
       : suelta
-        ? `Guarda primero en ${v} lo que devuelve ${f}() y compara ${v} después, en otra instrucción.`
+        ? `Asigna primero a ${v} lo que devuelve ${f}() y compara ${v} después, en otra instrucción.`
         : `Para guardar ${que} y compararlo después, pon la asignación entre paréntesis: ` +
           (aLaIzquierda ? `${corregida} ${op} ${otro.text}.` : `${otro.text} ${op} ${corregida}.`);
 
